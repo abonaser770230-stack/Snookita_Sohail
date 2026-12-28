@@ -3575,7 +3575,7 @@ export function registerRoutes(app: Express): void {
     }
   });
 
-  // Platform Super Admin WhatsApp Webhook via UltraMsg (handles قبول / رفض / 1 / 2 replies from 771303316)
+  // Platform Super Admin WhatsApp Webhook via UltraMsg (configured platform sender)
   app.get('/api/webhooks/admin-whatsapp', (_req: Request, res: Response) => {
     res.status(200).json({ ok: true, provider: 'ultramsg' });
   });
@@ -3596,7 +3596,7 @@ export function registerRoutes(app: Express): void {
       }
 
       const body = req.body as Record<string, unknown>;
-      // Support UltraMsg format: { event_type: "message_received", data: { from: "967771303316@c.us", body: "قبول 3" } }
+      // Support UltraMsg format: { event_type: "message_received", data: { from: "<configured-platform-sender>@c.us", body: "قبول 3" } }
       const ultraData =
         body?.data && typeof body.data === 'object'
           ? (body.data as Record<string, unknown>)
@@ -6966,12 +6966,12 @@ export function registerRoutes(app: Express): void {
 
   // (GET /api/webhooks/whatsapp/by-number is registered earlier before parameterized webhook routes)
 
-  // Super Admin ONLY: Test OTP section strictly for 771303316 (NEVER exposed to any other merchant)
+  // Super Admin ONLY: Test OTP section strictly for the configured administrator phone (NEVER exposed to any other merchant)
   app.get('/api/admin/otp-test-code', requireAuth, requireAdmin, async (_req: AuthRequest, res: Response) => {
     try {
       const latest = await getSuperAdminLatestTestOtp();
       res.json({
-        allowedPhone: '771303316',
+        allowedPhone: getConfiguredSuperAdminPhones()[0] || '',
         otp: latest,
       });
     } catch {
