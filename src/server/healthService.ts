@@ -1475,12 +1475,17 @@ export async function runFullSystemHealthChecks(baseUrlForSelfProbe?: string): P
       'الأمان',
       'ثبات مفاتيح الجلسات وتشفير رموز الربط',
       async () => {
+        const sessionSecret = String(process.env['SESSION_SECRET'] || '').trim();
+        const encryptionKey = String(process.env['TOKEN_ENCRYPTION_KEY'] || '').trim();
+        const sqlPassword = String(process.env['SQL_PASSWORD'] || '').trim();
         const missing: string[] = [];
-        if (String(process.env['SESSION_SECRET'] || '').trim().length < 32) {
-          missing.push('SESSION_SECRET');
+        if (sessionSecret.length < 32) missing.push('SESSION_SECRET');
+        if (encryptionKey.length < 32) missing.push('TOKEN_ENCRYPTION_KEY');
+        if (sessionSecret && (sessionSecret === encryptionKey || sessionSecret === sqlPassword)) {
+          missing.push('SESSION_SECRET must be independent');
         }
-        if (String(process.env['TOKEN_ENCRYPTION_KEY'] || '').trim().length < 32) {
-          missing.push('TOKEN_ENCRYPTION_KEY');
+        if (encryptionKey && encryptionKey === sqlPassword) {
+          missing.push('TOKEN_ENCRYPTION_KEY must be independent');
         }
         if (missing.length > 0) {
           return {
