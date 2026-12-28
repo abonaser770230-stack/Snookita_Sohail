@@ -175,6 +175,10 @@
 - قبل ترحيل الهوية يلزم جرد read-only للحسابات الحالية لمعرفة الحسابات التي لا تملك email أو لديها emails مكررة/غير موثقة؛ لا نضيف unique index أو نربط الحسابات بالـ email قبل هذا الجرد. كما يلزم إعداد Supabase Auth وSMTP/Resend ومفاتيح البيئة لدى المالك. لم تُطلب أو تُخزن أي مفاتيح في المحادثة.
 - هذه الصفحة/المنظومة لم تُصلح بعد إلى email OTP؛ تبقى أولوية عالية ومعلّمة بوضوح بدلاً من إدخال نصف حل قد يمنع التجار من الدخول.
 
+### CI — اكتمال التحقق بعد الكتالوج والكوبونات وفحص التكاملات
+- نجح GitHub Actions run 133 على commit `36cae3f94be08543d58f31abe0c541f6491060f6` بكل المراحل والاختبارات المسجلة، بما فيها catalog hierarchy وcoupon checkout وhealth check 32.
+- هذا يثبت نجاح lint/build/static test suites على commit المذكور. لا يثبت تكامل Supabase Auth/Resend أو Meta/Telegram/UltraMsg الحقيقي، ولا اختبار PostgreSQL production أو استعادة backup.
+
 ## سجل جداول PostgreSQL — 34 جدولاً في Drizzle schema
 
 | # | الجدول | العلاقات/المجال الذي يجب تدقيقه | الحالة |
