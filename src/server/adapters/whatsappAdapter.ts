@@ -284,6 +284,8 @@ export async function processWhatsAppWebhook(storeId: number, body: Record<strin
   }
   const outboundText = outboundLines.join('\n');
 
-  const ultraRes = await sendWhatsAppViaUltraMsg(from, outboundText);
+  const ultraRes = testMode
+    ? { status: 'preview_only' as const, hasGateway: false, errorReason: 'WhatsApp channel is in test mode' }
+    : await sendWhatsAppViaUltraMsg(from, outboundText);
   return { reply, waPayload, ultraMsgStatus: ultraRes.status, testMode };
 }
