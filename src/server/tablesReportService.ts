@@ -170,7 +170,35 @@ const NON_FK_ID_COLUMNS = new Set([
 ]);
 
 const SENSITIVE_KEY_PATTERN =
-  /(password|pass_hash|secret|token|api_key|private_key|otp|code_hash|salt|cipher|encrypted|credential|phone|whatsapp|wallet|payment.?reference|payment.?receipt|receipt.?url|bank.?account|iban|card.?number|account.?number|authorization|cookie|email|address|username|external.?id|customer.?name|owner.?name|recipient.?name|full.?name|actor.?identifier|chat.?id|webhook.?id|firebase.?uid|waba.?id|page.?id|instagram.?id|ig.?user.?id)/i;
+  /(password|pass_hash|secret|token|api_key|private_key|otp|code_hash|salt|cipher|encrypted|credential|phone|mobile|cell|whatsapp|wallet|payment.?reference|payment.?ref|payment.?receipt|receipt.?url|receipt|bank.?account|iban|card.?number|account.?number|authorization|cookie|email|address|username|external.?id|customer.?name|owner.?name|recipient.?name|full.?name|actor.?identifier|chat.?id|webhook.?id|firebase.?uid|waba.?id|page.?id|instagram.?id|ig_user.?id)/i;
+
+function sanitizeValue(value: unknown, depth = 0): unknown {
+  if (value === null || value === undefined) return value;
+  if (depth > 8) return '***محتوى متداخل محمي***';
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === 'string') {
+    return value.length > 260 ? `${value.slice(0, 260)}…` : value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizeValue(item, depth + 1));
+  }
+  if (typeof value === 'object') {
+    const clean: Record<string, unknown> = {};
+    for (const [key, nestedValue] of Object.entries(value as Record<string, unknown>)) {
+      clean[key] = SENSITIVE_KEY_PATTERN.test(key)
+        ? nestedValue === null || nestedValue === undefined || nestedValue === ''
+          ? null
+          : '***محمي***'
+        : sanitizeValue(nestedValue, depth + 1);
+    }
+    return clean;
+  }
+  return value;
+}
+
+function sanitizeRow(row: Record<string, unknown>): Record<string, unknown> {
+  return sanitizeValue(row) as Record<string, unknown>;
+}
 
 function quoteIdent(ident: string): string {
   return `"${String(ident).replace(/"/g, '""')}"`;
