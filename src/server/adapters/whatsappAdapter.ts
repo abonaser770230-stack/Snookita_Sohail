@@ -261,11 +261,18 @@ export async function processWhatsAppWebhook(storeId: number, body: Record<strin
   if (await tableExistsSafe('bot_channels')) {
     try {
       const chanRes = await pool.query(
-        `SELECT test_mode FROM public.bot_channels WHERE store_id = $1 AND channel = 'whatsapp' LIMIT 1`,
+        `SELECT
+           COALESCE(s.test_mode, TRUE) AS store_test_mode,
+           COALESCE(bc.test_mode, TRUE) AS channel_test_mode
+         FROM public.stores s
+         LEFT JOIN public.bot_channels bc
+           ON bc.store_id = s.id AND bc.channel = 'whatsapp'
+         WHERE s.id = $1
+         LIMIT 1`,
         [storeId],
       );
-      if (chanRes.rows?.[0]?.test_mode !== undefined) {
-        testMode = Boolean(chanRes.rows[0].test_mode);
+      if (chanRes.rows?.[0]) {
+        testMode = Boolean(chanRes.rows[0].store_test_mode) || Boolean(chanRes.rows[0].channel_test_mode);
       }
     } catch {
       testMode = true;
