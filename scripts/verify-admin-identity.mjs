@@ -23,7 +23,7 @@ for (const [label, passed] of [
   ['admin reads never import or resurrect Supabase-only merchant rows', !routes.includes('reconcileSupabaseMerchantsIntoPg')],
   ['merchant decisions are committed in a database transaction', decision.includes('db.transaction(async (tx)')],
   ['merchant decisions lock and update the exact account ID only', decision.includes('.for(\'update\')') && decision.includes('eq(merchantAccounts.id, params.accountId)') && !decision.includes('matchingOwners') && !decision.includes('buildPhoneVariants')],
-  ['linked store and admin alerts update in the same transaction', decision.includes('tx.update(stores)') && decision.includes('tx.update(adminAlerts)')],
+  ['linked store and admin alerts update in the same transaction', /tx\s*\.update\(stores\)/.test(decision) && /tx\s*\.update\(adminAlerts\)/.test(decision)],
   ['external notifications run after transaction completion', decision.indexOf('External notifications happen after the database transaction commits') > decision.indexOf('const decision = await db.transaction')],
 ]) {
   console.log(`${passed ? 'PASS' : 'FAIL'}: ${label}`);
