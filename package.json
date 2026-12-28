@@ -65,7 +65,8 @@
     "test:coupon-checkout": "node scripts/verify-coupon-checkout.mjs",
     "test:no-destructive-business-data": "node scripts/verify-no-destructive-business-data.mjs",
     "test:financial-history-protection": "node scripts/verify-financial-history-protection.mjs",
-    "test:store-settings-atomic": "node scripts/verify-store-settings-atomic.mjs"
+    "test:store-settings-atomic": "node scripts/verify-store-settings-atomic.mjs",
+    "test:platform-identity": "node scripts/verify-platform-identity-config.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
