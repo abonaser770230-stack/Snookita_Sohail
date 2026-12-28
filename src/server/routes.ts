@@ -5486,7 +5486,10 @@ export function registerRoutes(app: Express): void {
         res.status(400).json({ error: 'عدد مرات الاستخدام يجب أن يكون عدداً صحيحاً بين 1 و1,000,000' });
         return;
       }
-      if (!Number.isFinite(expiry.getTime()) || expiry.getTime() <= Date.now()) {
+      const expiryTimestamp = expiry.getTime();
+      const expiryDateValid = Number.isFinite(expiryTimestamp) &&
+        (!/^\d{4}-\d{2}-\d{2}$/.test(expiresAt) || expiry.toISOString().slice(0, 10) === expiresAt);
+      if (!expiryDateValid || expiryTimestamp <= Date.now()) {
         res.status(400).json({ error: 'تاريخ انتهاء الكوبون غير صالح أو مضى بالفعل' });
         return;
       }
