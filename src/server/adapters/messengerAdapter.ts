@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db/index.ts';
-import { botChannels } from '../../db/schema.ts';
+import { botChannels, stores } from '../../db/schema.ts';
 import { decryptToken } from '../crypto.ts';
 import { handleIncomingMessage, type BotResponse } from '../botEngine.ts';
 
@@ -47,7 +47,12 @@ export async function processMessengerWebhook(storeId: number, body: Record<stri
     .where(and(eq(botChannels.storeId, storeId), eq(botChannels.channel, 'messenger')))
     .limit(1);
 
-  const testMode = channelRow?.testMode ?? true;
+  const [storeRow] = await db
+    .select({ testMode: stores.testMode })
+    .from(stores)
+    .where(eq(stores.id, storeId))
+    .limit(1);
+  const testMode = storeRow?.testMode !== false || channelRow?.testMode !== false;
   const reply = await handleIncomingMessage('messenger', storeId, senderId, messageText, actionId, testMode);
   const fbPayload = formatMessengerQuickReplies(senderId, reply);
 
@@ -70,6 +75,6 @@ export async function processMessengerWebhook(storeId: number, body: Record<stri
     reply,
     fbPayload,
     persistentMenu: MESSENGER_PERSISTENT_MENU,
-    testMode: channelRow?.testMode ?? true,
+    testMode,
   };
 }
