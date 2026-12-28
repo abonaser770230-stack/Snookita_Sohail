@@ -62,6 +62,9 @@ export const AdminExportsPage: React.FC = () => {
         <Download className="w-6 h-6 shrink-0" />
         <span>{isDownloading ? 'جارٍ تجهيز التنزيل...' : 'تحميل الكل - ZIP'}</span>
       </button>
+      <p className="max-w-xl text-center text-xs text-[#54656F]">
+        يتضمن هذا الملف ملفات المشروع والأصول المسموح بها، ولا يتضمن بيانات قاعدة البيانات أو ملفات الرفع الخاصة بالعملاء.
+      </p>
       {error && (
         <p role="alert" className="max-w-xl text-center text-sm font-semibold text-red-700">
           {error}
