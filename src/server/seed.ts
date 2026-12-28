@@ -447,6 +447,12 @@ export async function ensureDemoTrackBurgerStore(): Promise<typeof stores.$infer
   if (demoTrackBurgerPromise) return demoTrackBurgerPromise;
 
   demoTrackBurgerPromise = (async () => {
+    const demoPhone = String(process.env['DEMO_STORE_OWNER_PHONE'] || '').trim();
+    if (!demoPhone) {
+      console.info('Demo store seed skipped: DEMO_STORE_OWNER_PHONE is not configured.');
+      return null;
+    }
+
     const existingList = await db
       .select()
       .from(stores)
@@ -455,11 +461,6 @@ export async function ensureDemoTrackBurgerStore(): Promise<typeof stores.$infer
       .limit(1);
 
     let store = existingList[0] || null;
-    const demoPhone = String(process.env['DEMO_STORE_OWNER_PHONE'] || '').trim();
-    if (!store && !demoPhone) {
-      console.info('Demo store seed skipped: DEMO_STORE_OWNER_PHONE is not configured.');
-      return null;
-    }
     const restaurantCover =
       getCategoriesForStoreType('restaurant')[0]?.imageUrl || '';
 
@@ -491,15 +492,9 @@ export async function ensureDemoTrackBurgerStore(): Promise<typeof stores.$infer
         })
         .returning();
       store = inserted;
-    } else if (store.status !== 'active' || store.emergencyLocked) {
-      const [updated] = await db
-        .update(stores)
-        .set({ status: 'active', emergencyLocked: false, isOpen: true })
-        .where(eq(stores.id, store.id))
-        .returning();
-      store = updated || store;
     }
 
+    // Never reactivate an existing demo store or clear its emergency lock during startup.
     // Ensure merchant owner "سهيل" exists for this store
     const existingOwner = await db
       .select()
