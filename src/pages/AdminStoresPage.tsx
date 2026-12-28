@@ -65,6 +65,8 @@ interface StoreApplicationRow {
   phone: string;
   address: string;
   description: string;
+  status: 'pending' | 'provisioning_failed';
+  decisionNote?: string;
   createdAt: string;
 }
 
@@ -655,6 +657,31 @@ export const AdminStoresPage: React.FC<AdminStoresPageProps> = ({ onNavigate }) 
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : 'تعذر الاتصال بالخادم');
     } finally { setBusyKey(''); }
+  };
+
+  const handleRetryStoreProvisioning = async (applicationId: number) => {
+    const key = `sa-${applicationId}`;
+    if (busyKey === key) return;
+    setBusyKey(key);
+    setLoadError('');
+    try {
+      const res = await authFetch(`/api/admin/store-applications/${applicationId}/retry-provisioning`, {
+        method: 'POST',
+      });
+      const json = await res.json().catch(() => ({})) as { error?: string; message?: string };
+      if (!res.ok) {
+        setLoadError(softSafeError(json.error, 'تعذر استكمال تجهيز المتجر'));
+        return;
+      }
+      setStoreApplications((prev) => prev.filter((item) => item.id !== applicationId));
+      showToast(json.message || 'اكتمل تجهيز المتجر', 'approve');
+      broadcastSync();
+      await loadDashboard(true);
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : 'تعذر الاتصال بالخادم');
+    } finally {
+      setBusyKey('');
+    }
   };
 
   const handleToggleStoreAvailability = async (store: AdminStoreRow) => {
@@ -1465,9 +1492,13 @@ export const AdminStoresPage: React.FC<AdminStoresPageProps> = ({ onNavigate }) 
                     {storeApplications.map((app) => {
                       const busy = busyKey === `sa-${app.id}`;
                       return <article key={app.id} className="rounded-2xl border border-[#25D366]/60 bg-[#F0F2F5] p-5 space-y-3">
-                        <div className="flex items-start justify-between gap-2"><div><h3 className="font-extrabold text-lg text-[#075E54]">{app.storeName}</h3><p className="text-xs text-[#54656F]">{app.ownerName} · {app.storeType}</p></div><span className="text-[11px] font-extrabold rounded-lg bg-white px-2 py-1">قيد المراجعة</span></div>
-                        <div className="rounded-xl bg-white p-3 text-xs space-y-1"><p>رقم التواصل: <b dir="ltr">{app.phone}</b></p><p>العنوان: {app.address || 'غير محدد'}</p><p>{app.description || ''}</p><p className="text-[#54656F]">تاريخ الطلب: {new Date(app.createdAt).toLocaleString('ar')}</p></div>
-                        <div className="grid grid-cols-2 gap-2"><button type="button" disabled={busy} onClick={() => void handleStoreApplicationDecision(app.id, 'approve')} className="min-h-[42px] rounded-xl bg-[#25D366] text-[#054640] text-xs font-extrabold disabled:opacity-50">موافقة وإنشاء المتجر</button><button type="button" disabled={busy} onClick={() => void handleStoreApplicationDecision(app.id, 'reject')} className="min-h-[42px] rounded-xl bg-white border border-red-300 text-red-800 text-xs font-extrabold disabled:opacity-50">رفض الطلب</button></div>
+                        <div className="flex items-start justify-between gap-2"><div><h3 className="font-extrabold text-lg text-[#075E54]">{app.storeName}</h3><p className="text-xs text-[#54656F]">{app.ownerName} · {app.storeType}</p></div><span className="text-[11px] font-extrabold rounded-lg bg-white px-2 py-1">{app.status === 'provisioning_failed' ? 'فشل التجهيز · المتجر موقوف' : 'قيد المراجعة'}</span></div>
+                        <div className="rounded-xl bg-white p-3 text-xs space-y-1"><p>رقم التواصل: <b dir="ltr">{app.phone}</b></p><p>العنوان: {app.address || 'غير محدد'}</p><p>{app.description || ''}</p>{app.status === 'provisioning_failed' && <p className="text-red-700 font-bold">{app.decisionNote || 'تعذر تجهيز المتجر؛ لن يتم تفعيله حتى استكمال التجهيز.'}</p>}<p className="text-[#54656F]">تاريخ الطلب: {new Date(app.createdAt).toLocaleString('ar')}</p></div>
+                        {app.status === 'provisioning_failed' ? (
+                          <button type="button" disabled={busy} onClick={() => void handleRetryStoreProvisioning(app.id)} className="w-full min-h-[42px] rounded-xl bg-[#075E54] text-white text-xs font-extrabold disabled:opacity-50">{busy ? 'جارٍ استكمال التجهيز...' : 'إعادة محاولة تجهيز المتجر'}</button>
+                        ) : (
+                          <div className="grid grid-cols-2 gap-2"><button type="button" disabled={busy} onClick={() => void handleStoreApplicationDecision(app.id, 'approve')} className="min-h-[42px] rounded-xl bg-[#25D366] text-[#054640] text-xs font-extrabold disabled:opacity-50">موافقة وإنشاء المتجر</button><button type="button" disabled={busy} onClick={() => void handleStoreApplicationDecision(app.id, 'reject')} className="min-h-[42px] rounded-xl bg-white border border-red-300 text-red-800 text-xs font-extrabold disabled:opacity-50">رفض الطلب</button></div>
+                        )}
                       </article>;
                     })}
                   </div>
