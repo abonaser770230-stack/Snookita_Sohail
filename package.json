@@ -60,7 +60,8 @@
     "test:admin-table-redaction": "node scripts/verify-admin-table-redaction.mjs",
     "test:merchant-login-contract": "node scripts/verify-merchant-login-contract.mjs",
     "test:build-toolchain": "node scripts/verify-build-toolchain.mjs",
-    "test:supabase-health-probe": "node scripts/verify-supabase-health-probe.mjs"
+    "test:supabase-health-probe": "node scripts/verify-supabase-health-probe.mjs",
+    "test:catalog-hierarchy": "node scripts/verify-catalog-hierarchy.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
