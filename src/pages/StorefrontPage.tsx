@@ -57,6 +57,9 @@ interface StorefrontCategory {
   colorHex: string;
   bgHex: string;
   imageUrl: string;
+  parentId?: number | null;
+  level?: number;
+  isActive?: boolean;
 }
 
 interface StorefrontProduct {
@@ -124,7 +127,7 @@ interface StorefrontPageProps {
   onNavigate: (path: string) => void;
 }
 
-type ViewStep = 'home' | 'category' | 'cart';
+type ViewStep = 'home' | 'section' | 'category' | 'cart';
 
 function normalizePhoneDigits(raw: string): string {
   const eastern = '٠١٢٣٤٥٦٧٨٩';
@@ -157,7 +160,8 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
   // Kuraimi-style navigation stack for THIS single store
   const [viewStep, setViewStep] = useState<ViewStep>('home');
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
-  const [historyStack, setHistoryStack] = useState<ViewStep[]>([]);
+  const [selectedSectionId, setSelectedSectionId] = useState<number | null>(null);
+  const [historyStack, setHistoryStack] = useState<Array<{ viewStep: ViewStep; categoryId: number | null; sectionId: number | null }>>([]);
 
   const [cart, setCart] = useState<CartItem[]>([]);
   const [trackCode, setTrackCode] = useState('');
@@ -363,10 +367,15 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [identifier]);
 
-  const navigateStep = (next: ViewStep, catId: number | null = selectedCategoryId) => {
-    setHistoryStack((prev) => [...prev.slice(-6), viewStep]);
+  const navigateStep = (
+    next: ViewStep,
+    catId: number | null = selectedCategoryId,
+    sectionId: number | null = selectedSectionId,
+  ) => {
+    setHistoryStack((prev) => [...prev.slice(-6), { viewStep, categoryId: selectedCategoryId, sectionId: selectedSectionId }]);
     setViewStep(next);
     setSelectedCategoryId(catId);
+    setSelectedSectionId(sectionId);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -374,6 +383,7 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
     setHistoryStack([]);
     setViewStep('home');
     setSelectedCategoryId(null);
+    setSelectedSectionId(null);
     setConfirmedOrder(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -383,12 +393,14 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
     if (historyStack.length === 0) {
       setViewStep('home');
       setSelectedCategoryId(null);
+      setSelectedSectionId(null);
       return;
     }
     const prev = historyStack[historyStack.length - 1];
     setHistoryStack((h) => h.slice(0, -1));
-    setViewStep(prev);
-    if (prev === 'home') setSelectedCategoryId(null);
+    setViewStep(prev.viewStep);
+    setSelectedCategoryId(prev.categoryId);
+    setSelectedSectionId(prev.sectionId);
   };
 
   const addVariantToCart = (product: StorefrontProduct, variant?: ProductVariantOption | null) => {
