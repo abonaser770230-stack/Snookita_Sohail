@@ -85,9 +85,15 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ orderNumber, onN
       });
       if (!res.ok) {
         const j = await res.json().catch(() => ({}));
-        setError(j.error || `الطلب #${orderNumber} غير موجود`);
-        setPhoneVerified(false);
-        setLoading(false);
+        const message = j.error || `الطلب #${orderNumber} غير موجود`;
+        if (!silent || res.status === 401 || res.status === 403 || res.status === 404) {
+          setPhoneVerified(false);
+          setData(null);
+          setError(message);
+        } else {
+          // Keep the last verified order visible during transient refresh failures.
+          setError('تعذر تحديث حالة الطلب مؤقتاً؛ ما زالت آخر بيانات تم التحقق منها معروضة.');
+        }
         return;
       }
       const json: OrderResponse = await res.json();
@@ -101,7 +107,15 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ orderNumber, onN
       }
       setError('');
     } catch {
-      setError('تعذر جلب حالة الطلب حالياً');
+      setError(
+        silent
+          ? 'تعذر تحديث حالة الطلب مؤقتاً؛ ما زالت آخر بيانات تم التحقق منها معروضة.'
+          : 'تعذر جلب حالة الطلب حالياً',
+      );
+      if (!silent) {
+        setPhoneVerified(false);
+        setData(null);
+      }
     } finally {
       if (!silent) setLoading(false);
     }
