@@ -3909,6 +3909,13 @@ export function registerRoutes(app: Express): void {
       }
 
       const b = req.body as Record<string, unknown>;
+      const booleanFields = ['isOpen', 'botEnabled', 'appEnabled', 'walletEnabled', 'notifyCallEnabled', 'testMode'] as const;
+      for (const field of booleanFields) {
+        if (b[field] !== undefined && typeof b[field] !== 'boolean') {
+          res.status(400).json({ error: `الحقل ${field} يجب أن يكون قيمة منطقية صحيحة` });
+          return;
+        }
+      }
             const walletNumbersJson =
         b.walletNumbersJson && typeof b.walletNumbersJson === 'object'
           ? (b.walletNumbersJson as Record<string, string>)
@@ -3986,12 +3993,12 @@ export function registerRoutes(app: Express): void {
           deliveryFee: b.deliveryFee !== undefined ? String(Number(b.deliveryFee)) : undefined,
           minOrder: b.minOrder !== undefined ? String(Number(b.minOrder)) : undefined,
           deliveryTimeText: b.deliveryTimeText !== undefined ? String(b.deliveryTimeText) : undefined,
-          isOpen: b.isOpen !== undefined ? b.isOpen : undefined,
-          botEnabled: b.botEnabled !== undefined ? Boolean(b.botEnabled) : undefined,
-          appEnabled: b.appEnabled !== undefined ? Boolean(b.appEnabled) : undefined,
+          isOpen: typeof b.isOpen === 'boolean' ? b.isOpen : undefined,
+          botEnabled: typeof b.botEnabled === 'boolean' ? b.botEnabled : undefined,
+          appEnabled: typeof b.appEnabled === 'boolean' ? b.appEnabled : undefined,
           openingTime: b.openingTime !== undefined ? String(b.openingTime) : undefined,
           closingTime: b.closingTime !== undefined ? String(b.closingTime) : undefined,
-          walletEnabled: b.walletEnabled !== undefined ? Boolean(b.walletEnabled) : undefined,
+          walletEnabled: typeof b.walletEnabled === 'boolean' ? b.walletEnabled : undefined,
           walletType: b.walletType !== undefined ? String(b.walletType) : undefined,
           walletNumber: b.walletNumber !== undefined ? String(b.walletNumber) : undefined,
           walletNumbersJson,
@@ -4000,9 +4007,8 @@ export function registerRoutes(app: Express): void {
           notifyWhatsappPhone:
             b.notifyWhatsappPhone !== undefined ? String(b.notifyWhatsappPhone) : undefined,
           notifySmsPhone: b.notifySmsPhone !== undefined ? String(b.notifySmsPhone) : undefined,
-          notifyCallEnabled:
-            b.notifyCallEnabled !== undefined ? Boolean(b.notifyCallEnabled) : undefined,
-          testMode: b.testMode !== undefined ? Boolean(b.testMode) : undefined,
+          notifyCallEnabled: typeof b.notifyCallEnabled === 'boolean' ? b.notifyCallEnabled : undefined,
+          testMode: typeof b.testMode === 'boolean' ? b.testMode : undefined,
         })
         .where(eq(stores.id, storeId))
         .returning();
