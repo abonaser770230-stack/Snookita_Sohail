@@ -1,24 +1,67 @@
 import React from 'react';
 import { Download } from 'lucide-react';
+import { authFetch } from '../lib/firebase.ts';
 
-interface AdminExportsPageProps {
-  onNavigate: (path: string) => void;
-}
+export const AdminExportsPage: React.FC = () => {
+  const [isDownloading, setIsDownloading] = React.useState(false);
+  const [error, setError] = React.useState('');
 
-export const AdminExportsPage: React.FC<AdminExportsPageProps> = () => {
+  const handleDownload = async () => {
+    if (isDownloading) return;
+    setIsDownloading(true);
+    setError('');
+    try {
+      const response = await authFetch('/api/exports/download-all.zip', {
+        method: 'GET',
+        cache: 'no-store',
+      });
+      if (!response.ok) {
+        throw new Error(
+          response.status === 401 || response.status === 403
+            ? 'انتهت صلاحية الجلسة أو لا تملك صلاحية التصدير. سجّل الدخول مجدداً.'
+            : `تعذر تنزيل النسخة الاحتياطية (رمز الخطأ ${response.status}).`,
+        );
+      }
+
+      const blob = await response.blob();
+      if (blob.size === 0) {
+        throw new Error('ملف التصدير فارغ؛ لم يتم تنزيل أي بيانات.');
+      }
+
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = objectUrl;
+      anchor.download = 'snookita-full-project.zip';
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'حدث خطأ غير متوقع أثناء التصدير.');
+    } finally {
+      setIsDownloading(false);
+    }
+  };
+
   return (
     <div
       dir="rtl"
-      className="min-h-screen bg-[#F0F2F5] flex items-center justify-center p-6"
+      className="min-h-screen bg-[#F0F2F5] flex flex-col items-center justify-center gap-4 p-6"
     >
-      <a
-        href="/api/exports/download-all.zip"
-        download="snookita-full-project.zip"
-        className="min-h-[60px] px-10 py-4 rounded-2xl bg-[#25D366] hover:bg-[#1FB859] active:scale-[0.99] text-[#054640] font-display font-extrabold text-lg sm:text-xl shadow-lg inline-flex items-center justify-center gap-3 transition-all whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#075E54]"
+      <button
+        type="button"
+        onClick={handleDownload}
+        disabled={isDownloading}
+        className="min-h-[60px] px-10 py-4 rounded-2xl bg-[#25D366] hover:bg-[#1FB859] disabled:opacity-60 disabled:cursor-wait active:scale-[0.99] text-[#054640] font-display font-extrabold text-lg sm:text-xl shadow-lg inline-flex items-center justify-center gap-3 transition-all whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#075E54]"
       >
         <Download className="w-6 h-6 shrink-0" />
-        <span>تحميل الكل - ZIP</span>
-      </a>
+        <span>{isDownloading ? 'جارٍ تجهيز التنزيل...' : 'تحميل الكل - ZIP'}</span>
+      </button>
+      {error && (
+        <p role="alert" className="max-w-xl text-center text-sm font-semibold text-red-700">
+          {error}
+        </p>
+      )}
     </div>
   );
 };
