@@ -2,3 +2,4 @@
 backups/ export-ignore
 releases/ export-ignore
 uploads/ export-ignore
+*.zip export-ignore
