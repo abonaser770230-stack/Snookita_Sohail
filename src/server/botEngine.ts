@@ -1450,12 +1450,72 @@ async function processIncomingMessageInternal(
     };
   }
 
+  if (customer.currentStep === 'awaiting_track_phone') {
+    const suppliedPhone = normalizeYemenPhone(textRaw);
+    if (!suppliedPhone) {
+      return {
+        text: 'للتأكد من ملكية الطلب، اكتب رقم الجوال اليمني المرتبط بالطلب (مثال: 771234567).',
+        buttons: [],
+        navButtons: kuraimiNavBar(cartCount),
+        cartCount,
+        cartTotal: cartSubtotal,
+        step: 'awaiting_track_phone',
+      };
+    }
+    await saveCustomerState('awaiting_track_number', cart, stepData, { phone: suppliedPhone });
+    return {
+      text: 'تم استلام رقم الجوال. اكتب الآن رقم الطلب (مثال: WS-1001):',
+      buttons: [],
+      navButtons: kuraimiNavBar(cartCount),
+      cartCount,
+      cartTotal: cartSubtotal,
+      step: 'awaiting_track_number',
+    };
+  }
+
+  if (input === 'menu_track' || mainNumericUtility === 'menu_track') {
+    const nextHist = [...historyStack.slice(-5), 'main_menu'];
+    if (!normalizeYemenPhone(customer.phone)) {
+      await saveCustomerState('awaiting_track_phone', cart, { ...stepData, history: nextHist });
+      return {
+        text: 'قبل عرض حالة الطلب، اكتب رقم الجوال اليمني المرتبط بالطلب للتحقق (مثال: 771234567):',
+        buttons: [],
+        navButtons: kuraimiNavBar(cartCount),
+        cartCount,
+        cartTotal: cartSubtotal,
+        step: 'awaiting_track_phone',
+      };
+    }
+    await saveCustomerState('awaiting_track_number', cart, { ...stepData, history: nextHist });
+    return {
+      text: 'اكتب رقم طلبك للتتبع (مثال: WS-1001):',
+      buttons: [],
+      navButtons: kuraimiNavBar(cartCount),
+      cartCount,
+      cartTotal: cartSubtotal,
+      step: 'awaiting_track_number',
+    };
+  }
+
   if (customer.currentStep === 'awaiting_track_number' || input.startsWith('track_num_')) {
+    const verifiedPhone = normalizeYemenPhone(customer.phone);
+    if (!verifiedPhone) {
+      await saveCustomerState('awaiting_track_phone', cart, stepData);
+      return {
+        text: 'لحماية خصوصية طلبك، اكتب رقم الجوال اليمني المرتبط بالطلب أولاً (مثال: 771234567):',
+        buttons: [],
+        navButtons: kuraimiNavBar(cartCount),
+        cartCount,
+        cartTotal: cartSubtotal,
+        step: 'awaiting_track_phone',
+      };
+    }
+
     const rawOrder = input.startsWith('track_num_')
       ? input.replace('track_num_', '')
       : normalizeArabicText(textRaw);
     const cleaned = rawOrder.replace(/^#/, '').trim().toUpperCase();
-    const candidates = /^\d+$/.test(cleaned) ? [`WS-${cleaned}`, cleaned] : [cleaned];
+    const candidates = /^\\d+$/.test(cleaned) ? [`WS-${cleaned}`, cleaned] : [cleaned];
 
     let foundOrder = undefined;
     for (const num of candidates) {
@@ -1464,7 +1524,7 @@ async function processIncomingMessageInternal(
         .from(orders)
         .where(and(eq(orders.orderNumber, num), eq(orders.storeId, store.id)))
         .limit(1);
-      if (row) {
+      if (row && normalizeYemenPhone(row.customerPhone) === verifiedPhone) {
         foundOrder = row;
         break;
       }
@@ -1472,7 +1532,7 @@ async function processIncomingMessageInternal(
 
     if (!foundOrder) {
       return {
-        text: `لم يتم العثور على طلب برقم "${cleaned}" في ${store.name}. تأكد من الرقم وأعد المحاولة.`,
+        text: 'لم نتمكن من مطابقة رقم الطلب مع رقم الجوال المرتبط به. تحقق من الرقمين وحاول مجدداً.',
         buttons: [],
         navButtons: kuraimiNavBar(cartCount),
         cartCount,
@@ -1483,7 +1543,7 @@ async function processIncomingMessageInternal(
 
     const meta = ORDER_STATUS_META[foundOrder.status] || ORDER_STATUS_META.received;
     return {
-      text: `📦 طلب #${foundOrder.orderNumber}\nالحالة: ${meta.emoji} ${meta.label}\n${meta.customerMsg}\n💰 الإجمالي: ${formatYER(foundOrder.total)}`,
+      text: `📦 طلب #${foundOrder.orderNumber}\\nالحالة: ${meta.emoji} ${meta.label}\\n${meta.customerMsg}\\n💰 الإجمالي: ${formatYER(foundOrder.total)}`,
       buttons: [{ id: `track_num_${foundOrder.orderNumber}`, title: '🔄 تحديث الحالة' }],
       navButtons: kuraimiNavBar(cartCount),
       cartCount,
