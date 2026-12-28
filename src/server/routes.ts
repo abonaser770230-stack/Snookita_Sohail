@@ -4023,11 +4023,28 @@ export function registerRoutes(app: Express): void {
         }
 
         const oCols = await getRoutesTableCols('orders', false);
+        const proofColumns = ['payment_reference', 'payment_receipt_url'].filter((column) => oCols.has(column));
+        if (!oCols.has('payment_method') || !oCols.has('payment_status') || !oCols.has('status') || proofColumns.length === 0) {
+          res.status(409).json({ error: 'تعذر التحقق من طريقة الدفع وإثباتها؛ لم يتم تغيير حالة الدفع.' });
+          return;
+        }
+
+        const proofCondition = proofColumns
+          .map((column) => `NULLIF(BTRIM(COALESCE(${column}::text, '')), '') IS NOT NULL`)
+          .join(' OR ');
         const sets = [`payment_status = 'paid'`];
         if (oCols.has('updated_at')) sets.push(`updated_at = NOW()`);
-        const pick = ['id', 'order_number', 'store_id', 'payment_status'].filter((c) => oCols.has(c));
+        const pick = ['id', 'order_number', 'store_id', 'payment_status'].filter((column) => oCols.has(column));
         const updRes = await pool.query<Record<string, unknown>>(
-          `UPDATE public.orders SET ${sets.join(', ')} WHERE id = $1 AND store_id = $2 AND status <> 'rejected' AND payment_status IS DISTINCT FROM 'paid' RETURNING ${pick.join(', ')}`,
+          `UPDATE public.orders
+           SET ${sets.join(', ')}
+           WHERE id = $1
+             AND store_id = $2
+             AND status <> 'rejected'
+             AND LOWER(COALESCE(payment_method, '')) = 'wallet'
+             AND (${proofCondition})
+             AND payment_status IS DISTINCT FROM 'paid'
+           RETURNING ${pick.join(', ')}`,
           [orderId, storeId],
         );
         const updated = updRes.rows?.[0]
@@ -4038,6 +4055,41 @@ export function registerRoutes(app: Express): void {
               paymentStatus: String(updRes.rows[0].payment_status || 'paid'),
             }
           : null;
+
+        if (!updated) {
+          const [current] = await db
+            .select({
+              id: orders.id,
+              orderNumber: orders.orderNumber,
+              paymentStatus: orders.paymentStatus,
+              status: orders.status,
+            })
+            .from(orders)
+            .where(and(eq(orders.id, orderId), eq(orders.storeId, storeId)))
+            .limit(1);
+          if (!current) {
+            res.status(404).json({ error: 'الطلب غير موجود في هذا المتجر.' });
+            return;
+          }
+          if (current.status === 'rejected') {
+            res.status(409).json({ error: 'لا يمكن تأكيد دفع طلب مرفوض.' });
+            return;
+          }
+          if (current.paymentStatus === 'paid') {
+            res.json({
+              order: {
+                id: current.id,
+                orderNumber: current.orderNumber,
+                storeId,
+                paymentStatus: 'paid',
+              },
+              message: 'تم تأكيد الدفع مسبقاً.',
+            });
+            return;
+          }
+          res.status(409).json({ error: 'لا يمكن تأكيد الدفع إلا لطلب محفظة يحتوي على رقم عملية أو إيصال دفع.' });
+          return;
+        }
 
         if (updated) {
           await syncAuditToMerchantWhatsApp({
