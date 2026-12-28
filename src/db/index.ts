@@ -116,9 +116,11 @@ function patchPoolWithRetry(target: Pool): void {
   };
 }
 
-const hasDatabaseConfig = Boolean(
-  process.env['SQL_HOST'] || process.env['DATABASE_URL'] || process.env['SUPABASE_DB_URL'],
-);
+const directDatabaseUrl = String(
+  process.env['DATABASE_URL'] || process.env['SUPABASE_DB_URL'] || '',
+).trim();
+
+const hasDatabaseConfig = Boolean(directDatabaseUrl || process.env['SQL_HOST']);
 
 function createMockPool(): Pool {
   console.warn('[AI Studio] PostgreSQL not connected (SQL_HOST not set) — running with in-memory mock database stub.');
@@ -155,15 +157,16 @@ function createMockPool(): Pool {
 export const createPool = (): Pool => {
   if (!global._postgresPool) {
     if (!hasDatabaseConfig) {
+      if (process.env['NODE_ENV'] === 'production') {
+        throw new Error(
+          'Database configuration is required in production. Set DATABASE_URL, SUPABASE_DB_URL, or SQL_HOST credentials.',
+        );
+      }
       global._postgresPool = createMockPool();
       return global._postgresPool;
     }
 
-    global._postgresPool = new Pool({
-      host: process.env['SQL_HOST'],
-      user: process.env['SQL_USER'],
-      password: process.env['SQL_PASSWORD'],
-      database: process.env['SQL_DB_NAME'],
+    const poolConfig = {
       max: 10,
       min: 0,
       idleTimeoutMillis: 30000,
@@ -171,7 +174,17 @@ export const createPool = (): Pool => {
       keepAlive: true,
       keepAliveInitialDelayMillis: 10000,
       allowExitOnIdle: false,
-    });
+    } as const;
+
+    global._postgresPool = directDatabaseUrl
+      ? new Pool({ ...poolConfig, connectionString: directDatabaseUrl })
+      : new Pool({
+          ...poolConfig,
+          host: process.env['SQL_HOST'],
+          user: process.env['SQL_USER'],
+          password: process.env['SQL_PASSWORD'],
+          database: process.env['SQL_DB_NAME'],
+        });
 
     global._postgresPool.on('error', (err) => {
       if (isTransientDbError(err)) {
