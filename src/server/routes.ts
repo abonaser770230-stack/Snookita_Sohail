@@ -5620,7 +5620,7 @@ export function registerRoutes(app: Express): void {
           res.status(403).json({ error: 'غير مصرح 🚫' });
           return;
         }
-        const escalatedCount = await escalateUnacceptedOrders();
+        const escalatedCount = await escalateUnacceptedOrders(storeId);
         res.json({ escalatedCount });
       } catch (error) {
         console.error('Escalation check error:', error);
@@ -5729,8 +5729,12 @@ export function registerRoutes(app: Express): void {
     requireAdmin,
     async (req: AuthRequest, res: Response) => {
       try {
-        const { locked } = req.body as { locked?: boolean };
-        const nextLocked = Boolean(locked);
+        const { locked } = req.body as { locked?: unknown };
+        if (typeof locked !== 'boolean') {
+          res.status(400).json({ error: 'قيمة locked يجب أن تكون true أو false.' });
+          return;
+        }
+        const nextLocked = locked;
         await db.update(stores).set({ emergencyLocked: nextLocked });
         const actor = req.merchantSession?.username || req.dbUser?.email || 'super_admin';
         await logAudit({
