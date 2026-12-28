@@ -1775,7 +1775,10 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
               </h3>
               <button
                 type="button"
-                onClick={() => setRatingTarget(null)}
+                onClick={() => {
+                  setRatingTarget(null);
+                  setRatingPhone('');
+                }}
                 className="p-1.5 rounded-lg bg-[#F0F2F5] text-[#075E54]"
               >
                 <X className="w-4 h-4" />
