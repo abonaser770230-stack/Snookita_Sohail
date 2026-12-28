@@ -9,4 +9,7 @@ check('status update accepts active and suspended values', patch.includes("statu
 check('turn-off control suspends store and activates emergency lock', ui.includes("status: nextStatus, emergencyLocked: nextStatus !== 'active'"));
 check('developer dashboard renders per-store start/stop controls', ui.includes('إيقاف المتجر فوراً') && ui.includes('تشغيل المتجر'));
 check('store status change is audited', patch.includes('STORE_SUSPENDED') && patch.includes('STORE_ACTIVATED'));
-console.log('Admin store toggle checks: 5/5 passed');
+check('admin confirms before enabling or suspending a store', ui.includes('if (!window.confirm(confirmMessage)) return;'));
+check('admin confirms before approving a merchant account', ui.includes('هل تؤكد الموافقة على حساب هذا التاجر؟'));
+check('admin confirms before creating a store from an application', ui.includes('ستتم الموافقة وإنشاء المتجر، وسيبقى موقوفاً حتى اكتمال التجهيز'));
+console.log('Admin store toggle checks: 8/8 passed');
