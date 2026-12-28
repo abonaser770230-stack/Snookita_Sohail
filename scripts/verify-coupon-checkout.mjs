@@ -29,7 +29,7 @@ const checks = [
   ['coupon creation rejects unsupported discount types', createCouponRoute.includes("b.discountType !== 'fixed' && b.discountType !== 'percent'")],
   ['coupon creation rejects non-finite values and percentages above 100', createCouponRoute.includes('Number.isFinite(discountValue)') && createCouponRoute.includes("discountType === 'percent' && discountValue > 100")],
   ['coupon creation rejects impossible calendar dates', createCouponRoute.includes('expiry.toISOString().slice(0, 10) === expiresAt')],
-  ['coupon creation validates minimum order, maximum uses and expiry', createCouponRoute.includes('Number.isFinite(minOrder)') && createCouponRoute.includes('Number.isSafeInteger(maxUsage)') && createCouponRoute.includes('expiry.getTime() <= Date.now()')],
+  ['coupon creation validates minimum order, maximum uses and expiry', createCouponRoute.includes('Number.isFinite(minOrder)') && createCouponRoute.includes('Number.isSafeInteger(maxUsage)') && createCouponRoute.includes('expiryTimestamp <= Date.now()')],
   ['coupon updates reject non-boolean activation and invalid discount values', patchCouponRoute.includes("typeof b.isActive !== 'boolean'") && patchCouponRoute.includes('Number.isFinite(value)') && patchCouponRoute.includes("existingCoupon.discountType === 'percent' && value > 100")],
   ['coupon update refuses an empty or missing update', patchCouponRoute.includes('لا توجد تغييرات صالحة لحفظها') && patchCouponRoute.includes('كود الخصم غير موجود في هذا المتجر')],
 ];
