@@ -983,6 +983,8 @@ const ZIP_EXCLUDED_DIRS = new Set([
   'certificates',
   'certs',
   'backups',
+  'uploads',
+  'releases',
 ]);
 
 function isExcludedSecretFile(fileName: string): boolean {
@@ -1113,7 +1115,7 @@ export async function streamFullProjectZip(
     `Database dump included: ${dbDump ? 'Yes (database_export/, secrets redacted)' : 'No'}`,
     '',
     'Excluded for safety/size:',
-    '- node_modules, .git, dist, dev-dist, .aistudio, backups',
+    '- node_modules, .git, dist, dev-dist, .aistudio, backups, uploads, releases',
     '- .env secrets (.env.example is included)',
     '',
     'How to run locally:',
