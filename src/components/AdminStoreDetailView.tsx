@@ -331,7 +331,7 @@ export const AdminStoreDetailView: React.FC<AdminStoreDetailViewProps> = ({
     }
   };
 
-  const handleDeleteCategory = async (catId: number) => {
+  const handleDeactivateCategory = async (catId: number) => {
     setBusyItemKey(`cat-del-${catId}`);
     setError('');
     try {
@@ -340,15 +340,15 @@ export const AdminStoreDetailView: React.FC<AdminStoreDetailViewProps> = ({
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
       if (!res.ok) {
-        setError(json.error || `خطأ HTTP ${res.status} أثناء حذف القسم`);
+        setError(json.error || `خطأ HTTP ${res.status} أثناء إيقاف القسم`);
         return;
       }
       setConfirmDeleteCatId(null);
-      onShowToast(json.message || 'تم الحذف بنجاح', 'approve');
+      onShowToast(json.message || 'تم إيقاف القسم وحفظ بياناته', 'approve');
       broadcastSync();
       await loadStore(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'فشل الاتصال بالخادم أثناء حذف القسم');
+      setError(err instanceof Error ? err.message : 'فشل الاتصال بالخادم أثناء إيقاف القسم');
     } finally {
       setBusyItemKey('');
     }
@@ -492,7 +492,7 @@ export const AdminStoreDetailView: React.FC<AdminStoreDetailViewProps> = ({
     }
   };
 
-  const handleDeleteProduct = async (prodId: number) => {
+  const handleDeactivateProduct = async (prodId: number) => {
     setBusyItemKey(`del-${prodId}`);
     setError('');
     try {
@@ -501,35 +501,32 @@ export const AdminStoreDetailView: React.FC<AdminStoreDetailViewProps> = ({
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
       if (!res.ok) {
-        setError(json.error || `خطأ HTTP ${res.status} أثناء حذف الصنف`);
+        setError(json.error || `خطأ HTTP ${res.status} أثناء إيقاف الصنف`);
         return;
       }
       setConfirmDeleteProdId(null);
-      onShowToast(json.message || 'تم الحذف بنجاح', 'approve');
+      onShowToast(json.message || 'تم إيقاف الصنف وحفظ بياناته', 'approve');
       broadcastSync();
       await loadStore(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'فشل الاتصال بالخادم أثناء حذف الصنف');
+      setError(err instanceof Error ? err.message : 'فشل الاتصال بالخادم أثناء إيقاف الصنف');
     } finally {
       setBusyItemKey('');
     }
   };
 
-  const handleDeleteStore = async () => {
-    if (!window.confirm('تحذير نهائي: حذف المتجر سيحذف الطلبات والمنتجات والعملاء والسجلات المالية المرتبطة به. لا يمكن التراجع عن ذلك. هل تريد المتابعة؟')) return;
-    setBusyItemKey('delete-store');
+  const handleArchiveStore = async () => {
+    if (!window.confirm('سيتم إيقاف المتجر ومنع استقبال طلبات جديدة، مع الاحتفاظ بالمنتجات والعملاء والطلبات والسجلات المالية دون حذف. هل تريد المتابعة؟')) return;
+    setBusyItemKey('archive-store');
     setError('');
     try {
       const res = await authFetch(`/api/admin/stores/${storeId}`, { method: 'DELETE' });
-      const json = (await res.json().catch(() => ({}))) as { error?: string; message?: string; mirrorWarnings?: string[] };
+      const json = (await res.json().catch(() => ({}))) as { error?: string; message?: string; archived?: boolean };
       if (!res.ok) {
-        setError(json.error || `خطأ HTTP ${res.status} أثناء حذف المتجر`);
+        setError(json.error || `خطأ HTTP ${res.status} أثناء إيقاف المتجر`);
         return;
       }
-      onShowToast(json.message || 'تم حذف المتجر نهائياً', 'reject');
-      if (json.mirrorWarnings?.length) {
-        onShowToast('حُذف المتجر من قاعدة التطبيق، لكن تعذرت مزامنة حذف بعض المرايا الخارجية. راجع سجل الخادم.', 'reject');
-      }
+      onShowToast(json.message || 'تم إيقاف المتجر وحفظ جميع البيانات', 'approve');
       onDataChanged();
       onBack();
     } catch (err) {
@@ -564,11 +561,11 @@ export const AdminStoreDetailView: React.FC<AdminStoreDetailViewProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            disabled={busyItemKey === 'delete-store'}
-            onClick={() => void handleDeleteStore()}
+            disabled={busyItemKey === 'archive-store'}
+            onClick={() => void handleArchiveStore()}
             className="min-h-[40px] px-3 py-2 rounded-xl bg-[#FEF2F2] border border-[#DC2626]/40 text-[#991B1B] text-xs font-extrabold disabled:opacity-50"
           >
-            {busyItemKey === 'delete-store' ? 'جاري الحذف...' : 'حذف المتجر نهائياً'}
+            {busyItemKey === 'delete-store' ? 'جارٍ الإيقاف...' : 'إيقاف المتجر وحفظ البيانات'}
           </button>
           <span className="px-3 py-1.5 rounded-xl bg-[#E7F8EE] border border-[#25D366] text-[#075E54] text-xs font-mono-nums font-extrabold">
             {storeCode}
@@ -759,15 +756,15 @@ export const AdminStoreDetailView: React.FC<AdminStoreDetailViewProps> = ({
                     </div>
                   ) : confirmDeleteCatId === cat.id ? (
                     <div className="flex items-center justify-between gap-2 w-full text-xs">
-                      <span className="font-bold text-[#991B1B]">تأكيد حذف القسم؟</span>
+                      <span className="font-bold text-[#991B1B]">تأكيد إيقاف القسم؟ سيتم إخفاء المجموعات والأصناف مع الاحتفاظ بها.</span>
                       <div className="flex gap-1.5">
                         <button
                           type="button"
                           disabled={busyItemKey === `cat-del-${cat.id}`}
-                          onClick={() => void handleDeleteCategory(cat.id)}
+                          onClick={() => void handleDeactivateCategory(cat.id)}
                           className="px-2.5 py-1 rounded-lg bg-[#FEF2F2] border border-[#DC2626]/40 text-[#991B1B] font-extrabold"
                         >
-                          حذف
+                          إيقاف
                         </button>
                         <button
                           type="button"
@@ -804,7 +801,7 @@ export const AdminStoreDetailView: React.FC<AdminStoreDetailViewProps> = ({
                           type="button"
                           onClick={() => setConfirmDeleteCatId(cat.id)}
                           className="p-1.5 rounded-lg bg-[#F0F2F5] hover:bg-[#FEF2F2] text-[#991B1B]"
-                          title="حذف القسم"
+                          title="إيقاف القسم"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1027,7 +1024,7 @@ export const AdminStoreDetailView: React.FC<AdminStoreDetailViewProps> = ({
                             <button
                               type="button"
                               disabled={busyItemKey === `del-${prod.id}`}
-                              onClick={() => void handleDeleteProduct(prod.id)}
+                              onClick={() => void handleDeactivateProduct(prod.id)}
                               className="px-2.5 py-1.5 rounded-lg bg-[#FEF2F2] border border-[#DC2626]/40 text-[#991B1B] text-[11px] font-extrabold"
                             >
                               تأكيد
@@ -1047,7 +1044,7 @@ export const AdminStoreDetailView: React.FC<AdminStoreDetailViewProps> = ({
                             className="px-2.5 py-1.5 rounded-lg bg-[#F0F2F5] hover:bg-[#FEF2F2] text-[#991B1B] text-[11px] font-bold flex items-center gap-1"
                           >
                             <Trash2 className="w-3 h-3" />
-                            <span>حذف</span>
+                            <span>إيقاف</span>
                           </button>
                         )}
                       </div>
