@@ -1276,7 +1276,7 @@ async function processIncomingMessageInternal(
     if (testMode) {
       await saveCustomerState('main_menu', [], { ...stepData, history: [] });
       return {
-        text: `🧪 تمت محاكاة إتمام الطلب بنجاح. لم يتم إنشاء طلب حقيقي أو حفظ عملية دفع.\\nالمبلغ التجريبي: ${formatYER(grandTotal)}\\nأوقف وضع الاختبار فقط عند الجاهزية لاستقبال طلبات فعلية.`,
+        text: `🧪 تمت محاكاة إتمام الطلب بنجاح. لم يتم إنشاء طلب حقيقي أو حفظ عملية دفع.\nالمبلغ التجريبي: ${formatYER(grandTotal)}\nأوقف وضع الاختبار فقط عند الجاهزية لاستقبال طلبات فعلية.`,
         buttons: [],
         navButtons: kuraimiNavBar(0),
         cartCount: 0,
@@ -1376,7 +1376,7 @@ async function processIncomingMessageInternal(
       const simulatedTotal = cartSubtotal + Number(store.deliveryFee || 0);
       await saveCustomerState('main_menu', [], { ...stepData, history: [] });
       return {
-        text: `🧪 تمت محاكاة الطلب في وضع الاختبار. لم يتم إنشاء طلب حقيقي أو اعتماد أي دفعة.\\nالمبلغ التجريبي: ${formatYER(simulatedTotal)}`,
+        text: `🧪 تمت محاكاة الطلب في وضع الاختبار. لم يتم إنشاء طلب حقيقي أو اعتماد أي دفعة.\nالمبلغ التجريبي: ${formatYER(simulatedTotal)}`,
         buttons: [],
         navButtons: kuraimiNavBar(0),
         cartCount: 0,
