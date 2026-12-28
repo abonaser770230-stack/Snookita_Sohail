@@ -56,6 +56,7 @@ jobs:
           npm run test:payment-confirm
           npm run test:tracking-privacy
           npm run test:product-rating-transaction
+          npm run test:coupon-checkout
           npm run test:order-input-boundaries
           npm run test:customer-order-redaction
           npm run test:cancel-request-idempotency
