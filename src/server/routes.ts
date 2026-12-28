@@ -1582,7 +1582,13 @@ export function registerRoutes(app: Express): void {
       const completed = await db.transaction(async (tx) => {
         const [application] = await tx.select().from(storeApplications)
           .where(eq(storeApplications.id, applicationId)).for('update').limit(1);
-        if (!application || application.status !== 'provisioning_failed') return { kind: 'already-completed' as const };
+        if (!application || application.status !== 'provisioning_failed') {
+          const [currentStore] = await tx.select().from(stores)
+            .where(eq(stores.id, context.store.id)).limit(1);
+          return currentStore
+            ? { kind: 'already-completed' as const, store: currentStore }
+            : { kind: 'store-state-invalid' as const };
+        }
         const [store] = await tx.select().from(stores)
           .where(eq(stores.id, context.store.id)).for('update').limit(1);
         if (!store || store.status !== 'suspended' || !store.emergencyLocked) return { kind: 'store-state-invalid' as const };
@@ -1613,7 +1619,7 @@ export function registerRoutes(app: Express): void {
         res.status(409).json({ error: 'تغيرت حالة المتجر أثناء إعادة التجهيز؛ لم يتم تفعيله' });
         return;
       }
-      const activatedStore = completed.kind === 'completed' ? completed.store : context.store;
+      const activatedStore = completed.store;
       await syncStoreToSupabase({
         id: activatedStore.id,
         ownerAccountId: context.owner.id,
