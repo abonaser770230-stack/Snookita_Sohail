@@ -9,6 +9,7 @@ const vite = fs.readFileSync('vite.config.ts', 'utf8');
 const main = fs.readFileSync('src/main.tsx', 'utf8');
 const env = fs.readFileSync('.env.example', 'utf8');
 const server = fs.readFileSync('server.ts', 'utf8');
+const database = fs.readFileSync('src/db/index.ts', 'utf8');
 const checks = [
   ['token encryption refuses to generate process-local fallback keys', crypto.includes('TOKEN_ENCRYPTION_KEY must be configured') && !crypto.includes("process.env['TOKEN_ENCRYPTION_KEY'] = raw")],
   ['session signing refuses to generate process-local fallback secrets', auth.includes('SESSION_SECRET must be configured') && !auth.includes("process.env['SESSION_SECRET'] = secret")],
@@ -20,6 +21,9 @@ const checks = [
   ['legacy /sw.js service-worker registrations are retired', main.includes("endsWith('/sw.js')") && main.includes('registration.unregister()')],
   ['required secrets are documented in the environment template', env.includes('TOKEN_ENCRYPTION_KEY=') && env.includes('SESSION_SECRET=')],
   ['dotenv is loaded before database-dependent modules are evaluated', server.trimStart().startsWith("import 'dotenv/config';") && !server.includes('dotenv.config()')],
+  ['production refuses to start with the silent in-memory database stub', database.includes("process.env['NODE_ENV'] === 'production'") && database.includes('Database configuration is required in production')],
+  ['DATABASE_URL and SUPABASE_DB_URL are passed to pg as connection strings', database.includes("process.env['DATABASE_URL'] || process.env['SUPABASE_DB_URL']") && database.includes('connectionString: directDatabaseUrl')],
+  ['development keeps the explicit no-database mock fallback', database.includes('global._postgresPool = createMockPool()')],
 ];
 for (const [name, ok] of checks) {
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`);
