@@ -148,7 +148,7 @@ export const AdminHealthPage: React.FC<AdminHealthPageProps> = ({ onNavigate }) 
     ];
     for (const c of report.checks) {
       lines.push(
-        `[${c.index}/30] (${c.group}) ${c.title}`,
+        `[${c.index}/31] (${c.group}) ${c.title}`,
       );
       lines.push(
         `  الحالة: ${c.statusLabel}${c.count !== null ? ` | العدد: ${c.count}` : ''} | المدة: ${c.durationMs}ms`,
@@ -223,7 +223,7 @@ export const AdminHealthPage: React.FC<AdminHealthPageProps> = ({ onNavigate }) 
                 </h1>
               </div>
               <p className="text-[11px] text-[#54656F] truncate">
-                30 فحصاً معزولاً بدون إخفاء أي خطأ من Supabase أو قاعدة البيانات
+                31 فحصاً معزولاً بدون إخفاء أي خطأ من Supabase أو قاعدة البيانات
               </p>
             </div>
           </div>
@@ -304,7 +304,7 @@ export const AdminHealthPage: React.FC<AdminHealthPageProps> = ({ onNavigate }) 
             <div className="flex items-center gap-3">
               <div className="w-6 h-6 rounded-full border-3 border-[#25D366] border-t-transparent animate-spin" />
               <p className="font-display font-extrabold text-sm text-[#075E54]">
-                جاري تنفيذ 30 فحصاً منفصلاً على Supabase وقاعدة البيانات والبوت...
+                جاري تنفيذ 31 فحصاً منفصلاً على Supabase وقاعدة البيانات والبوت...
               </p>
             </div>
             <div className="grid sm:grid-cols-4 gap-3">
@@ -498,8 +498,8 @@ export const AdminHealthPage: React.FC<AdminHealthPageProps> = ({ onNavigate }) 
               </div>
             </section>
 
-            {/* All 30 Checks List */}
-            <section aria-label="قائمة الـ 30 فحص" className="space-y-3">
+            {/* All 31 Checks List */}
+            <section aria-label="قائمة الـ 31 فحص" className="space-y-3">
               {filteredChecks.length === 0 ? (
                 <div className="bg-[#FFFFFF] rounded-2xl border border-[#DCE3E8] p-8 text-center text-sm font-bold text-[#54656F]">
                   لا توجد فحوصات مطابقة للفلتر الحالي.
