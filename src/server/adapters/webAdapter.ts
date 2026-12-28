@@ -6,6 +6,7 @@ export async function handleWebBotMessage(params: {
   channel?: BotChannelType;
   messageText: string;
   actionId?: string;
+  testMode?: boolean;
 }): Promise<BotResponse> {
   return handleIncomingMessage(
     params.channel || 'web',
@@ -13,5 +14,6 @@ export async function handleWebBotMessage(params: {
     params.sessionId,
     params.messageText,
     params.actionId,
+    params.testMode ?? false,
   );
 }
