@@ -28,4 +28,7 @@ check('UltraMsg admin webhook rejects missing or mismatched secret', adminWebhoo
 check('WhatsApp test mode does not call the external UltraMsg gateway', whatsappAdapter.includes("testMode\n    ? { status: 'preview_only'") && whatsappAdapter.includes('WhatsApp channel is in test mode'));
 check('WhatsApp, Instagram and Messenger pass test mode into the bot engine', whatsappAdapter.includes('messageText, actionId, testMode') && instagramAdapter.includes('messageText, actionId, testMode') && messengerAdapter.includes('messageText, actionId, testMode'));
 check('test mode stops checkout before creating real orders', botEngine.includes('if (testMode)') && botEngine.includes('لم يتم إنشاء طلب حقيقي') && botEngine.includes('لم يتم إنشاء طلب حقيقي أو اعتماد أي دفعة'));
-console.log('Webhook and channel test-mode checks: 16/16 passed');
+check('Telegram order callbacks require the configured private chat and actor', routes.includes('actorId !== allowedChatId') && routes.includes('callbackChatId !== allowedChatId'));
+check('Telegram order callbacks are rejected for inactive or test-mode stores', routes.includes("configured[0]?.testMode !== false") && routes.includes("configured[0]?.status !== 'active'"));
+check('Telegram callbacks are acknowledged and order ids are strictly parsed', routes.includes('answerCallbackQuery') && routes.includes('/^(accept|reject):([1-9]\\\\d*)$/'));
+console.log('Webhook, Telegram authorization and channel test-mode checks: 19/19 passed');
