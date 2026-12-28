@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 const source = fs.readFileSync('src/server/exportService.ts', 'utf8');
+const gitignore = fs.readFileSync('.gitignore', 'utf8');
 const section = source.slice(source.indexOf('const ZIP_EXCLUDED_DIRS'), source.indexOf('export function listAllProjectFiles'));
 const check = (name, ok) => { assert.ok(ok, name); console.log(`PASS ${name}`); };
 check('environment secrets remain excluded while .env.example is allowed', section.includes("lower === '.env.example'") && section.includes("lower.startsWith('.env.')"));
@@ -10,5 +11,6 @@ check('common credential and token JSON files are excluded', section.includes('c
 check('secret-bearing directories are excluded', section.includes("'.ssh'") && section.includes("'secrets'") && section.includes("'credentials'"));
 check('customer uploads and release artifacts are excluded from project ZIP', section.includes("'uploads'") && section.includes("'releases'"));
 check('SQL export redacts personal and payment fields', source.includes('payment.?reference') && source.includes('payment.?receipt') && source.includes('whatsapp|email|address'));
+check('runtime uploads, backups and releases are ignored by Git', gitignore.includes('uploads/') && gitignore.includes('backups/') && gitignore.includes('releases/'));
 check('ZIP export still rejects symbolic links and path escapes', source.includes('entry.isSymbolicLink()') && source.includes("fullPath.startsWith(root + path.sep)"));
-console.log('Project export secret exclusion checks: 8/8 passed');
+console.log('Project export secret exclusion checks: 9/9 passed');
