@@ -582,7 +582,7 @@ const MerchantAdminPortal: React.FC<EntryProps> = ({ onNavigate }) => {
                 تسجيل الدخول للتاجر
               </p>
               <p className="text-xs sm:text-sm text-[#54656F] leading-relaxed">
-                بوابة واحدة موحدة لإدارة الردود وتنظيم الطلبات · كود 6 أرقام · صالح 5 دقائق · بدون حظر
+                بوابة واحدة موحدة لإدارة الردود وتنظيم الطلبات · رمز تحقق من 6 أرقام · صالح 5 دقائق · محاولات محدودة لحماية حسابك
               </p>
             </div>
 
@@ -604,7 +604,7 @@ const MerchantAdminPortal: React.FC<EntryProps> = ({ onNavigate }) => {
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#075E54] hover:bg-[#054A42] text-[#FFFFFF] text-xs font-extrabold transition-colors disabled:opacity-60"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${sendingOtp ? 'animate-spin' : ''}`} />
-                      <span>كود جديد</span>
+                      <span>إعادة إرسال الرمز</span>
                     </button>
                   )}
                 </div>
@@ -766,7 +766,7 @@ const MerchantAdminPortal: React.FC<EntryProps> = ({ onNavigate }) => {
                           >
                             <RefreshCw className={`w-3.5 h-3.5 ${sendingOtp ? 'animate-spin' : ''}`} />
                             <span>
-                              {sendingOtp ? 'جاري التجهيز...' : otpStep ? 'كود جديد' : 'إظهار الكود'}
+                              {sendingOtp ? 'جارٍ إرسال الرمز...' : otpStep ? 'إعادة إرسال الرمز' : 'إرسال رمز التحقق'}
                             </span>
                           </button>
                         </div>
@@ -795,7 +795,7 @@ const MerchantAdminPortal: React.FC<EntryProps> = ({ onNavigate }) => {
                                 onClick={() => void requestMerchantOtp()}
                                 className="px-2.5 py-1 rounded-lg bg-[#25D366] text-[#054640] text-xs font-extrabold"
                               >
-                                إعادة إرسال كود جديد
+                                إعادة إرسال رمز التحقق
                               </button>
                             )}
                           </div>
@@ -877,7 +877,7 @@ const MerchantAdminPortal: React.FC<EntryProps> = ({ onNavigate }) => {
                           {authBusy
                             ? 'جاري التحقق...'
                             : sendingOtp
-                              ? 'جاري إظهار الكود...'
+                              ? 'جارٍ إرسال رمز التحقق...'
                               : otpStep
                                 ? 'تأكيد الدخول'
                                 : 'دخول'}
