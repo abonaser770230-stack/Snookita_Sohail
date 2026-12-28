@@ -11,11 +11,15 @@ const createRoute = routes.slice(createStart, createEnd);
 const updateStart = createEnd;
 const updateEnd = routes.indexOf("app.delete(\n    '/api/merchant/store/:storeId/products/:productId'", updateStart);
 const updateRoute = routes.slice(updateStart, updateEnd);
+const variantsStart = routes.indexOf("'/api/store/:identifier/product/:productId/variants'");
+const variantsEnd = routes.indexOf("app.post('/api/track/:orderNumber/review'", variantsStart);
+const variantsRoute = routes.slice(variantsStart, variantsEnd);
 const checks = [
   ['product creation requires a level-2 active product group', /validCat\.level !== 2/.test(createRoute) && /!validCat\.isActive/.test(createRoute)],
   ['product creation verifies an active level-1 parent in the same store', /eq\(categories\.level, 1\)/.test(createRoute) && /!validParent\.isActive/.test(createRoute)],
   ['product reassignment enforces the same level-2 group boundary', /validCat\.level !== 2/.test(updateRoute) && /!validCat\.isActive/.test(updateRoute)],
   ['product reassignment verifies active parent section', /eq\(categories\.level, 1\)/.test(updateRoute) && /!validParent\.isActive/.test(updateRoute)],
+  ['public variant lookup hides inactive products and categories', variantsRoute.includes('p.is_active = true') && variantsRoute.includes('c.is_active = true') && variantsRoute.includes('parent.is_active = true')],
   ['category creation only accepts an active level-1 parent', /Number\(parentRow\.level \|\| 1\) !== 1 \|\| !parentRow\.isActive/.test(routes)],
   ['category and product activation fields reject non-boolean values', /b\.isActive !== undefined && typeof b\.isActive !== 'boolean'/.test(routes) && /b\[field\] !== undefined && typeof b\[field\] !== 'boolean'/.test(updateRoute)],
   ['merchant quick-add only lists active level-2 groups', /const activeProductGroups = allCategories\.filter/.test(merchantUi) && /Number\(category\.level \|\| 1\) === 2/.test(merchantUi)],
