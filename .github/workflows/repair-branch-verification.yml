@@ -44,6 +44,7 @@ jobs:
         run: |
           npm run test:security
           npm run test:admin-table-redaction
+          npm run test:supabase-health-probe
           npm run test:merchant-login-contract
           npm run test:auth-escalation
           npm run test:auth-ip-rate-limits
