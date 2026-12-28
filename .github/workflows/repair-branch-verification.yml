@@ -97,7 +97,7 @@ jobs:
           git archive --format=zip --worktree-attributes --output=snookita-repair-source.zip HEAD
           sha256sum snookita-repair-source.zip > snookita-repair-source.zip.sha256
           unzip -t snookita-repair-source.zip
-          if unzip -Z1 snookita-repair-source.zip | grep -E '^(backups|releases|uploads)/|(^|/)[^/]+\\.zip; then
+          if unzip -Z1 snookita-repair-source.zip | grep -E '^(backups|releases|uploads)/|(^|/)[^/]+\.zip$'; then
             echo "Runtime or historical backup data must not be in the source archive."
             exit 1
           fi
