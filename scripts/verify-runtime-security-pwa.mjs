@@ -1,0 +1,26 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+
+const crypto = fs.readFileSync('src/server/crypto.ts', 'utf8');
+const auth = fs.readFileSync('src/server/securityService.ts', 'utf8');
+const health = fs.readFileSync('src/server/healthService.ts', 'utf8');
+const healthPage = fs.readFileSync('src/pages/AdminHealthPage.tsx', 'utf8');
+const vite = fs.readFileSync('vite.config.ts', 'utf8');
+const main = fs.readFileSync('src/main.tsx', 'utf8');
+const env = fs.readFileSync('.env.example', 'utf8');
+const checks = [
+  ['token encryption refuses to generate process-local fallback keys', crypto.includes('TOKEN_ENCRYPTION_KEY must be configured') && !crypto.includes("process.env['TOKEN_ENCRYPTION_KEY'] = raw")],
+  ['session signing refuses to generate process-local fallback secrets', auth.includes('SESSION_SECRET must be configured') && !auth.includes("process.env['SESSION_SECRET'] = secret")],
+  ['health service checks both required stable secrets', health.includes('stable_security_secrets') && health.includes("process.env['SESSION_SECRET']") && health.includes("process.env['TOKEN_ENCRYPTION_KEY']")],
+  ['health service and dashboard agree on 31 checks', health.includes('checks.length === 31') && healthPage.includes('[${c.index}/31]') && healthPage.includes('31 فحصاً')],
+  ['PWA uses a dedicated generated worker filename', vite.includes("filename: 'snookita-sw.js'")],
+  ['PWA excludes API routes from navigation fallback', vite.includes('navigateFallbackDenylist: [/^\\/api\\//]')],
+  ['PWA does not cache live store API responses', !vite.includes('snookita-store-api-cache') && !vite.includes('/^\\/api\\/store\\/') ],
+  ['legacy /sw.js service-worker registrations are retired', main.includes("endsWith('/sw.js')") && main.includes('registration.unregister()')],
+  ['required secrets are documented in the environment template', env.includes('TOKEN_ENCRYPTION_KEY=') && env.includes('SESSION_SECRET=')],
+];
+for (const [name, ok] of checks) {
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`);
+  assert.ok(ok, name);
+}
+console.log(`Runtime security and PWA checks: ${checks.length}/${checks.length} passed`);
