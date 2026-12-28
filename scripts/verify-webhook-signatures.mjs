@@ -27,10 +27,11 @@ check('UltraMsg admin webhook fails closed without secret in every environment',
 check('UltraMsg admin webhook rejects missing or mismatched secret', adminWebhook.includes('!provided') && adminWebhook.includes('crypto.timingSafeEqual(sigBuf, expBuf)'));
 check('WhatsApp test mode does not call the external UltraMsg gateway', whatsappAdapter.includes("testMode\n    ? { status: 'preview_only'") && whatsappAdapter.includes('WhatsApp channel is in test mode'));
 check('WhatsApp, Instagram and Messenger pass test mode into the bot engine', whatsappAdapter.includes('messageText, actionId, testMode') && instagramAdapter.includes('messageText, actionId, testMode') && messengerAdapter.includes('messageText, actionId, testMode'));
+check('live channel delivery requires both store and channel test modes disabled', whatsappAdapter.includes('store_test_mode') && whatsappAdapter.includes('channel_test_mode') && instagramAdapter.includes('storeRow?.testMode !== false || channelRow?.testMode !== false') && messengerAdapter.includes('storeRow?.testMode !== false || channelRow?.testMode !== false'));
 check('test mode stops checkout before creating real orders', botEngine.includes('if (testMode)') && botEngine.includes('لم يتم إنشاء طلب حقيقي') && botEngine.includes('لم يتم إنشاء طلب حقيقي أو اعتماد أي دفعة'));
 check('Telegram order callbacks require the configured private chat and actor', routes.includes('actorId !== allowedChatId') && routes.includes('callbackChatId !== allowedChatId'));
 check('Telegram order callbacks are rejected for inactive or test-mode stores', routes.includes("configured[0]?.testMode !== false") && routes.includes("configured[0]?.status !== 'active'"));
 check('Telegram callbacks are acknowledged and order ids are strictly parsed', routes.includes('answerCallbackQuery') && routes.includes('const match = /^(accept|reject):') && routes.includes('Number.isSafeInteger(ordId)'));
 check('Instagram adapter detects Graph API delivery failures', instagramAdapter.includes('if (!response.ok)') && instagramAdapter.includes('Instagram Graph API rejected the message'));
 check('Messenger adapter detects Graph API delivery failures', messengerAdapter.includes('if (!response.ok)') && messengerAdapter.includes('Messenger Graph API rejected the message'));
-console.log('Webhook, Telegram authorization and channel test-mode checks: 21/21 passed');
+console.log('Webhook, Telegram authorization and channel test-mode checks: 22/22 passed');
