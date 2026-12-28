@@ -725,24 +725,6 @@ export const StoreAdminPage: React.FC<StoreAdminPageProps> = ({ onNavigate }) =>
     }
   };
 
-  const handleDeactivateProduct = async (productId: number, _name: string) => {
-    if (!selectedStoreId) return;
-    setError('');
-    try {
-      const res = await authFetch(`/api/merchant/store/${selectedStoreId}/products/${productId}`, {
-        method: 'DELETE',
-      });
-      const json = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
-      if (res.ok) {
-        showToast(json.message || 'تم إيقاف الصنف وحفظ بياناته');
-        await loadOverview(selectedStoreId, true);
-      } else {
-        setError(json.error || `خطأ HTTP ${res.status} أثناء إيقاف الصنف`);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'فشل الاتصال بالخادم أثناء إيقاف الصنف');
-    }
-  };
 
   const handleQuickCreateCategory = async (e: React.FormEvent) => {
     e.preventDefault();
