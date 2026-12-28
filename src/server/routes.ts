@@ -3363,17 +3363,77 @@ export function registerRoutes(app: Express): void {
         return;
       }
       if (channel === 'telegram') {
-        const cb = (req.body as { callback_query?: { data?: string } })?.callback_query;
+        const cb = (req.body as {
+          callback_query?: {
+            id?: string;
+            data?: string;
+            from?: { id?: number | string };
+            message?: { chat?: { id?: number | string } };
+          };
+        })?.callback_query;
+
         if (cb?.data) {
-          const [action, ordIdStr] = cb.data.split(':');
-          const ordId = Number(ordIdStr);
-          if (ordId && (action === 'accept' || action === 'reject')) {
+          const callbackId = String(cb.id || '');
+          const actorId = String(cb.from?.id ?? '');
+          const callbackChatId = String(cb.message?.chat?.id ?? '');
+          const configured = await db
+            .select({ notifyTelegramChatId: stores.notifyTelegramChatId })
+            .from(stores)
+            .where(eq(stores.id, storeId))
+            .limit(1);
+          const allowedChatId = String(configured[0]?.notifyTelegramChatId || '').trim();
+          const telegramToken = String(process.env['TELEGRAM_BOT_TOKEN'] || '').trim();
+
+          const answerCallback = async (message: string) => {
+            if (!callbackId || !telegramToken) return;
+            try {
+              await fetch(`https://api.telegram.org/bot${telegramToken}/answerCallbackQuery`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  callback_query_id: callbackId,
+                  text: message,
+                  show_alert: true,
+                }),
+              });
+            } catch {
+              // Callback acknowledgement must not undo an already completed order transition.
+            }
+          };
+
+          // Telegram chat id is only sufficient for private chats; require the clicking
+          // user's id and the callback message chat to both match the configured owner chat.
+          if (!allowedChatId || actorId !== allowedChatId || callbackChatId !== allowedChatId) {
+            await answerCallback('غير مصرح لك بتغيير حالة الطلب.');
+            res.json({ ok: true });
+            return;
+          }
+
+          const match = /^(accept|reject):([1-9]\\d*)$/.exec(cb.data);
+          if (!match) {
+            await answerCallback('زر غير صالح أو انتهت صلاحيته.');
+            res.json({ ok: true });
+            return;
+          }
+
+          const action = match[1] as 'accept' | 'reject';
+          const ordId = Number(match[2]);
+          if (!Number.isSafeInteger(ordId) || ordId <= 0) {
+            await answerCallback('رقم الطلب غير صالح.');
+            res.json({ ok: true });
+            return;
+          }
+
+          try {
             await updateOrderStatusTransaction({
               orderId: ordId,
               storeId,
               newStatus: action === 'accept' ? 'accepted' : 'rejected',
-              changedBy: 'telegram',
+              changedBy: `telegram:${actorId}`,
             });
+            await answerCallback(action === 'accept' ? 'تم قبول الطلب.' : 'تم رفض الطلب.');
+          } catch {
+            await answerCallback('تعذر تحديث الطلب؛ تحقق من حالته الحالية.');
           }
         }
         res.json({ ok: true });
