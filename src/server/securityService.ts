@@ -86,10 +86,9 @@ function normalizeDigitsOnly(raw: string): string {
 }
 
 export function getSessionSecret(): string {
-  let secret = String(process.env['SESSION_SECRET'] || '').trim();
+  const secret = String(process.env['SESSION_SECRET'] || '').trim();
   if (secret.length < 32) {
-    secret = crypto.randomBytes(32).toString('hex');
-    process.env['SESSION_SECRET'] = secret;
+    throw new Error('SESSION_SECRET must be configured with at least 32 characters');
   }
   return secret;
 }
