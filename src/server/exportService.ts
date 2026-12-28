@@ -287,7 +287,7 @@ const EXPORT_MAP = new Map<string, ExportFileSpec>(
 );
 
 const SENSITIVE_COL_REGEX =
-  /(password|pass_hash|secret|token|api_key|private_key|otp|code_hash|salt|cipher|encrypted|credential)/i;
+  /(password|pass_hash|secret|token|api_key|private_key|otp|code_hash|salt|cipher|encrypted|credential|phone|whatsapp|email|address|wallet|payment.?reference|payment.?receipt|receipt.?url|external.?id|chat.?id|customer.?name|owner.?name|recipient.?name)/i;
 
 function resolveWhitelistedPath(relPath: string): string {
   const root = path.resolve(process.cwd());
