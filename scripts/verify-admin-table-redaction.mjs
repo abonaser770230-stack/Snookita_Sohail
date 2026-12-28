@@ -13,6 +13,7 @@ const checks = [
   ['sensitive nested values are replaced rather than returned', /SENSITIVE_KEY_PATTERN\.test\(key\)[\s\S]*?\*\*\*محمي\*\*\*/.test(sanitizer)],
   ['recursive traversal has a depth limit', /depth > 8/.test(sanitizer)],
   ['top-level row samples use the recursive sanitizer', /return sanitizeValue\(row\) as Record<string, unknown>/.test(source)],
+  ['only one merchant row sanitizer implementation exists', (source.match(/function sanitizeRow\(/g) || []).length === 1],
 ];
 
 let failed = false;
