@@ -15,7 +15,7 @@
 | `src/pages/AdminTablesPage.tsx` | جزئي | authFetch، endpoint read-only، حجب متكرر للحقول الحساسة داخل JSON والمصفوفات | فحص فعلي لعينات DB وتدقيق أعمدة حساسة إضافية، وعدم اعتبارها نسخة بيانات كاملة |
 | `src/pages/AdminErdPage.tsx` | جزئي | يعتمد endpoint الجداول الإداري المحمي لعرض البنية والعلاقات | مطابقة المخطط المعروض مع PostgreSQL الفعلي ومع Supabase/migrations؛ المخطط الحالي مستخرج من DB report وليس دليلاً على سلامة كل القيود |
 | `src/pages/AdminExportsPage.tsx` | جزئي | تنزيل ZIP عبر authFetch، التحقق من نوع الملف وعدم فراغه، وتوضيح أن ZIP المشروع لا يشمل قاعدة البيانات أو uploads | SQL dump ليس restore-ready بالكامل، لا RLS/functions/grants/standalone indexes، ولا استعادة مثبتة |
-| `src/pages/AdminHealthPage.tsx` | جزئي | 32 فحصاً، بما فيها مفاتيح التكاملات النشطة دون عرض القيم السرية | تشغيل الفحوص مع مفاتيح Supabase/Meta/Telegram/UltraMsg الحقيقية، واختبار PWA على متصفحات فعلية |
+| `src/pages/AdminHealthPage.tsx` | جزئي | 33 فحصاً، بما فيها مفاتيح التكاملات النشطة دون عرض القيم السرية | تشغيل الفحوص مع مفاتيح Supabase/Meta/Telegram/UltraMsg الحقيقية، واختبار PWA على متصفحات فعلية |
 | `src/pages/LegalPages.tsx` | جزئي | تصحيح وصف حماية كلمات المرور وOTP بما يطابق التدفق الحالي | إعادة كتابة سياسة الخصوصية/الشروط بعد اعتماد email OTP وResend وتحديد الاحتفاظ بالبيانات والتكاملات |
 | صفحة المتجر العامة `/api/public-store` | جزئي | GET للقراءة فقط؛ لا ينشئ demo owner/store/categories/products | اختبار عدم التسريب من كل الحقول العامة والكتالوج الموقوف |
 | لوحة البوت والمحاكاة | جزئي | محاكي التاجر endpoint محمي ويعمل testMode؛ قنوات WhatsApp/Meta/Telegram أكثر أماناً | ربط bot_flows الفعلية بمحرك البوت، multi-event webhook handling، idempotency variant-aware، واختبارات مزود حقيقية |
