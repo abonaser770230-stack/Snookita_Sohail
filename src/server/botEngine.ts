@@ -378,7 +378,8 @@ async function processIncomingMessageInternal(
 
   const openState = computeAdenOpenStatus(store.openingTime, store.closingTime, store.isOpen);
 
-  const hasCustomersTable = await tableExistsInPublic('customers');
+  // Test sessions stay in process memory: never create customer rows or persist carts during simulation.
+  const hasCustomersTable = !testMode && (await tableExistsInPublic('customers'));
   const memKey = `${store.id}:${channel}:${externalId}`;
   let customer: SafeBotCustomer;
 
