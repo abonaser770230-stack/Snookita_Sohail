@@ -6752,7 +6752,7 @@ export function registerRoutes(app: Express): void {
       }
       await syncStoreToSupabase({
         id: suspendedStore.id,
-        ownerAccountId: store.ownerAccountId,
+        ownerAccountId: null,
         storeCode: suspendedStore.storeCode,
         storeType: suspendedStore.storeType,
         name: suspendedStore.name,
