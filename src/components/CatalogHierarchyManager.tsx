@@ -533,13 +533,13 @@ export const CatalogHierarchyManager: React.FC<CatalogHierarchyManagerProps> = (
       if (res.ok) {
         setPendingDelete(null);
         notifyStorefrontSync();
-        onToast(json.message || 'تم الحذف بنجاح');
+        onToast(json.message || 'تم الإيقاف مع الاحتفاظ بالبيانات');
         await onRefresh();
       } else {
-        setFormError(json.error || `خطأ HTTP ${res.status} أثناء الحذف`);
+        setFormError(json.error || `خطأ HTTP ${res.status} أثناء الإيقاف`);
       }
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'فشل الاتصال بالخادم أثناء الحذف');
+      setFormError(err instanceof Error ? err.message : 'فشل الاتصال بالخادم أثناء الإيقاف');
     } finally {
       setDeletingKey(null);
     }
@@ -662,8 +662,8 @@ export const CatalogHierarchyManager: React.FC<CatalogHierarchyManagerProps> = (
       {pendingDelete && (
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 rounded-2xl bg-[#FEF2F2] border border-[#DC2626]/30 text-[#991B1B]">
           <p className="text-xs font-bold">
-            تأكيد حذف «{pendingDelete.label}»
-            {pendingDelete.type === 'category' ? ' وجميع العناصر التابعة له داخل متجرك؟' : '؟'}
+            تأكيد إيقاف «{pendingDelete.label}»
+            {pendingDelete.type === 'category' ? ' ومجموعاته التابعة؟ ستبقى البيانات محفوظة ويمكن مراجعتها لاحقاً.' : '؟ سيُخفى الصنف دون حذف بياناته أو تفاصيل الطلبات السابقة.'}
           </p>
           <div className="flex items-center gap-2">
             <button
@@ -680,8 +680,8 @@ export const CatalogHierarchyManager: React.FC<CatalogHierarchyManagerProps> = (
               className="px-3.5 py-1.5 rounded-xl bg-[#991B1B] text-[#FFFFFF] text-xs font-extrabold disabled:opacity-60"
             >
               {deletingKey === `${pendingDelete.type}-${pendingDelete.id}`
-                ? 'جاري الحذف...'
-                : 'تأكيد الحذف'}
+                ? 'جارٍ الإيقاف...'
+                : 'تأكيد الإيقاف'}
             </button>
           </div>
         </div>
@@ -1092,7 +1092,7 @@ export const CatalogHierarchyManager: React.FC<CatalogHierarchyManagerProps> = (
                             ? 'hover:bg-[#FFFFFF]/15 text-[#FFFFFF]'
                             : 'hover:bg-[#FEF2F2] text-[#991B1B]'
                         }`}
-                        title="حذف القسم"
+                        title="إيقاف القسم"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -1191,7 +1191,7 @@ export const CatalogHierarchyManager: React.FC<CatalogHierarchyManagerProps> = (
                             setPendingDelete({ type: 'category', id: grp.id, label: grp.name })
                           }
                           className="p-1 rounded-md hover:bg-[#FEF2F2] text-[#991B1B]"
-                          title="حذف المجموعة"
+                          title="إيقاف المجموعة"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1335,10 +1335,10 @@ export const CatalogHierarchyManager: React.FC<CatalogHierarchyManagerProps> = (
                           setPendingDelete({ type: 'product', id: prod.id, label: prod.name })
                         }
                         className="px-2.5 py-2 rounded-lg bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#DC2626]/20 text-[#991B1B] text-xs font-bold inline-flex items-center gap-1"
-                        title="حذف الصنف"
+                        title="إيقاف الصنف"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                        <span>حذف</span>
+                        <span>إيقاف</span>
                       </button>
                     </div>
                   </article>
