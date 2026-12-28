@@ -30,5 +30,5 @@ check('WhatsApp, Instagram and Messenger pass test mode into the bot engine', wh
 check('test mode stops checkout before creating real orders', botEngine.includes('if (testMode)') && botEngine.includes('لم يتم إنشاء طلب حقيقي') && botEngine.includes('لم يتم إنشاء طلب حقيقي أو اعتماد أي دفعة'));
 check('Telegram order callbacks require the configured private chat and actor', routes.includes('actorId !== allowedChatId') && routes.includes('callbackChatId !== allowedChatId'));
 check('Telegram order callbacks are rejected for inactive or test-mode stores', routes.includes("configured[0]?.testMode !== false") && routes.includes("configured[0]?.status !== 'active'"));
-check('Telegram callbacks are acknowledged and order ids are strictly parsed', routes.includes('answerCallbackQuery') && routes.includes('/^(accept|reject):([1-9]\\\\d*)$/'));
+check('Telegram callbacks are acknowledged and order ids are strictly parsed', routes.includes('answerCallbackQuery') && routes.includes('const match = /^(accept|reject):') && routes.includes('Number.isSafeInteger(ordId)'));
 console.log('Webhook, Telegram authorization and channel test-mode checks: 19/19 passed');
