@@ -143,3 +143,7 @@
 - لم تُثبت بعد سلامة dependency tree بعد التعديل؛ ننتظر تشغيل workflow على commit الجديد. لا توجد نتيجة TypeScript/build/test ناجحة مؤكدة.
 - لا يزال عدم وجود lockfile نقطة reproducibility مفتوحة.
 - أعددت `docs/database-table-inventory.md` بجرد أعمدة وعلاقات وفهارس الجداول الـ34 في Drizzle، وربطته بسجل المراجعة الشاملة. هذا يحدد baseline للمقارنة القادمة مع schema.sql وdbBootstrap وmigrations وSupabase، ولا يعني أن قاعدة الإنتاج طابقت المخطط.
+
+- بعد نجاح تثبيت الاعتماديات، كشف TypeScript خمس مشكلات قبل البناء: فرع تتبع مكرر يجعل التحقق بالهاتف غير قابل للوصول، قيمة isOpen من نوع unknown، نوع عناصر provisioning، ودالة sanitizeRow مكررة.
+- أصلحت المشكلات الخمس: إزالة فرع البوت المكرر بحيث يصل تنفيذ طلب التتبع إلى شرط التحقق من الجوال، تحقق صارم من الحقول المنطقية في إعدادات المتجر، بناء عناصر القالب باستخدام reduce typed، والإبقاء على sanitizer recursive واحد فقط.
+- أضيفت assertions تمنع رجوع فرع التتبع المكرر أو تكرار sanitizer. لم يظهر بعد تشغيل TypeScript جديد ناجح على أحدث commit.
