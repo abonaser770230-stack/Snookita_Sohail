@@ -24,6 +24,9 @@ jobs:
         with:
           node-version: 22
 
+      - name: Build toolchain compatibility
+        run: npm run test:build-toolchain
+
       # The repository currently has no npm lockfile. Do not create or commit one in CI.
       - name: Install dependencies
         run: npm install --no-package-lock
