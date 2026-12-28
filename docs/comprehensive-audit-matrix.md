@@ -201,6 +201,10 @@
 - فشل إرسال إشعار تدقيق WhatsApp لم يعد يحوّل عملية حفظ ناجحة إلى HTTP 500؛ يتم إظهار حالة الإشعار منفصلة.
 - أضيف `test:store-settings-atomic` إلى CI. اجتازت assertions المصدرية 8/8 بعد ضبط matcher؛ لا يزال الاختبار الفعلي على PostgreSQL غير متاح.
 
+### CI — حماية البيانات واتساق إعدادات المتجر
+- نجح run 172 على commit `bd46116a4e9d429d36228a4d3c8755b376f99009` بجميع المراحل والاختبارات، بما فيها `test:no-destructive-business-data` و`test:financial-history-protection` و`test:store-settings-atomic`.
+- أضيفت بعد ذلك قواعد آلة حالات الطلبات الخاصة بدفع المحفظة والاسترداد؛ لم تدخل في هذا التشغيل وتنتظر CI أحدث.
+
 ## سجل جداول PostgreSQL — 34 جدولاً في Drizzle schema
 
 | # | الجدول | العلاقات/المجال الذي يجب تدقيقه | الحالة |
