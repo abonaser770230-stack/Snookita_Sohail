@@ -227,35 +227,6 @@ function normalizeColumnType(dataType: string, udtName: string): string {
   return dt || udt || 'unknown';
 }
 
-function sanitizeRow(row: Record<string, unknown>): Record<string, unknown> {
-  const clean: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(row)) {
-    if (SENSITIVE_KEY_PATTERN.test(key)) {
-      clean[key] = value === null || value === undefined || value === '' ? null : '***محمي***';
-      continue;
-    }
-    if (value instanceof Date) {
-      clean[key] = value.toISOString();
-      continue;
-    }
-    if (typeof value === 'string' && value.length > 260) {
-      clean[key] = `${value.slice(0, 260)}…`;
-      continue;
-    }
-    if (value && typeof value === 'object') {
-      try {
-        const serialized = JSON.stringify(value);
-        clean[key] = serialized.length > 320 ? `${serialized.slice(0, 320)}…` : value;
-      } catch {
-        clean[key] = String(value);
-      }
-      continue;
-    }
-    clean[key] = value;
-  }
-  return clean;
-}
-
 async function safeReadQuery<T extends Record<string, unknown>>(sql: string): Promise<{ rows: T[] }> {
   try {
     return await pool.query<T>(sql);
