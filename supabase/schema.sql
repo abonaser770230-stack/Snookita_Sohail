@@ -186,8 +186,8 @@ BEGIN
   VALUES (
     COALESCE(v_clean_name, 'تاجر ' || RIGHT(v_digits, 4)),
     v_phone,
-    CASE WHEN v_phone = '967771303316' THEN 'super_admin' ELSE 'owner' END,
-    CASE WHEN v_phone = '967771303316' THEN 'approved' ELSE 'pending' END,
+    'owner',
+    'pending',
     TRUE
   )
   ON CONFLICT (phone) DO NOTHING;
@@ -206,8 +206,8 @@ BEGIN
     VALUES (
       COALESCE(v_clean_name, 'تاجر ' || RIGHT(v_digits, 4)),
       v_phone,
-      CASE WHEN v_phone = '967771303316' THEN 'super_admin' ELSE 'owner' END,
-      CASE WHEN v_phone = '967771303316' THEN 'approved' ELSE 'pending' END,
+      'owner',
+      'pending',
       NULL,
       TRUE
     )
