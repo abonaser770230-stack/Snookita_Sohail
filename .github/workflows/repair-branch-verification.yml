@@ -1,0 +1,75 @@
+name: Repair branch verification
+
+on:
+  push:
+    branches:
+      - fix/security-data-integrity-2026-12-28
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  static-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # The repository currently has no npm lockfile. Do not create or commit one in CI.
+      - name: Install dependencies
+        run: npm install --no-package-lock
+
+      - name: TypeScript check
+        run: npm run lint
+
+      - name: Production frontend build
+        run: npm run build
+
+      - name: Syntax verification
+        run: npm run test:syntax
+
+      - name: Security and identity checks
+        run: |
+          npm run test:security
+          npm run test:auth-escalation
+          npm run test:auth-ip-rate-limits
+          npm run test:central-ip-rate-limits
+
+      - name: Order, payment and privacy checks
+        run: |
+          npm run test:orders
+          npm run test:payment-confirm
+          npm run test:tracking-privacy
+          npm run test:product-rating-transaction
+          npm run test:order-input-boundaries
+          npm run test:customer-order-redaction
+          npm run test:cancel-request-idempotency
+
+      - name: Bot, webhook and export checks
+        run: |
+          npm run test:bot-simulator
+          npm run test:runtime-security-pwa
+          npm run test:webhook-signatures
+          npm run test:project-export-exclusions
+          npm run test:export-account-cleanup
+          npm run test:image-upload-signatures
+
+      - name: Schema and provisioning checks
+        run: |
+          npm run test:schema
+          npm run test:schema-columns
+          npm run test:schema-indexes
+          npm run test:schema-foreign-keys
+          npm run test:schema-types
+          npm run test:store-provisioning
+          npm run test:store-approval
+          npm run test:admin-store-toggle
