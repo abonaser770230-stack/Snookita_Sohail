@@ -126,6 +126,15 @@ interface StorefrontPageProps {
 
 type ViewStep = 'home' | 'category' | 'cart';
 
+function normalizePhoneDigits(raw: string): string {
+  const eastern = '٠١٢٣٤٥٦٧٨٩';
+  const persian = '۰۱۲۳۴۵۶۷۸۹';
+  return String(raw || '')
+    .replace(/[٠-٩]/g, (digit) => String(eastern.indexOf(digit)))
+    .replace(/[۰-۹]/g, (digit) => String(persian.indexOf(digit)))
+    .replace(/[^0-9]/g, '');
+}
+
 function safeExternalUrl(raw?: string): string {
   const val = String(raw || '').trim();
   if (!val) return '';
