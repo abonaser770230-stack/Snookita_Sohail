@@ -5,6 +5,9 @@ const server = fs.readFileSync('server.ts', 'utf8');
 const env = fs.readFileSync('.env.example', 'utf8');
 const seed = fs.readFileSync('src/server/seed.ts', 'utf8');
 const whatsappAdapter = fs.readFileSync('src/server/adapters/whatsappAdapter.ts', 'utf8');
+const instagramAdapter = fs.readFileSync('src/server/adapters/instagramAdapter.ts', 'utf8');
+const messengerAdapter = fs.readFileSync('src/server/adapters/messengerAdapter.ts', 'utf8');
+const botEngine = fs.readFileSync('src/server/botEngine.ts', 'utf8');
 const check = (name, ok) => { assert.ok(ok, name); console.log(`PASS ${name}`); };
 const byNumber = routes.slice(routes.indexOf("app.post('/api/webhooks/whatsapp/by-number'"), routes.indexOf("app.get('/api/webhooks/:channel/:storeId'"));
 const generic = routes.slice(routes.indexOf("app.post('/api/webhooks/:channel/:storeId'"), routes.indexOf("app.get('/api/webhooks/admin-whatsapp'"));
@@ -23,4 +26,6 @@ const adminWebhook = routes.slice(routes.indexOf("app.post('/api/webhooks/admin-
 check('UltraMsg admin webhook fails closed without secret in every environment', adminWebhook.includes('if (!webhookSecret)') && adminWebhook.includes('ULTRAMSG_WEBHOOK_SECRET غير مضبوط'));
 check('UltraMsg admin webhook rejects missing or mismatched secret', adminWebhook.includes('!provided') && adminWebhook.includes('crypto.timingSafeEqual(sigBuf, expBuf)'));
 check('WhatsApp test mode does not call the external UltraMsg gateway', whatsappAdapter.includes("testMode\n    ? { status: 'preview_only'") && whatsappAdapter.includes('WhatsApp channel is in test mode'));
-console.log('Webhook and WhatsApp test-mode checks: 14/14 passed');
+check('WhatsApp, Instagram and Messenger pass test mode into the bot engine', whatsappAdapter.includes('messageText, actionId, testMode') && instagramAdapter.includes('messageText, actionId, testMode') && messengerAdapter.includes('messageText, actionId, testMode'));
+check('test mode stops checkout before creating real orders', botEngine.includes('if (testMode)') && botEngine.includes('لم يتم إنشاء طلب حقيقي') && botEngine.includes('لم يتم إنشاء طلب حقيقي أو اعتماد أي دفعة'));
+console.log('Webhook and channel test-mode checks: 16/16 passed');
