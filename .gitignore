@@ -6,3 +6,8 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Runtime customer uploads and generated backup/release artifacts
+uploads/
+releases/
+backups/
