@@ -142,3 +142,4 @@
 - رفعت esbuild المباشر إلى `^0.28.0`، وأضفت `verify-build-toolchain.mjs` واختبار `npm run test:build-toolchain` قبل تثبيت الاعتماديات في workflow.
 - لم تُثبت بعد سلامة dependency tree بعد التعديل؛ ننتظر تشغيل workflow على commit الجديد. لا توجد نتيجة TypeScript/build/test ناجحة مؤكدة.
 - لا يزال عدم وجود lockfile نقطة reproducibility مفتوحة.
+- أعددت `docs/database-table-inventory.md` بجرد أعمدة وعلاقات وفهارس الجداول الـ34 في Drizzle، وربطته بسجل المراجعة الشاملة. هذا يحدد baseline للمقارنة القادمة مع schema.sql وdbBootstrap وmigrations وSupabase، ولا يعني أن قاعدة الإنتاج طابقت المخطط.
