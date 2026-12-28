@@ -3823,7 +3823,7 @@ export function registerRoutes(app: Express): void {
           deliveryFee: b.deliveryFee !== undefined ? String(Number(b.deliveryFee)) : undefined,
           minOrder: b.minOrder !== undefined ? String(Number(b.minOrder)) : undefined,
           deliveryTimeText: b.deliveryTimeText !== undefined ? String(b.deliveryTimeText) : undefined,
-          isOpen: b.isOpen !== undefined ? Boolean(b.isOpen) : undefined,
+          isOpen: b.isOpen !== undefined ? b.isOpen : undefined,
           botEnabled: b.botEnabled !== undefined ? Boolean(b.botEnabled) : undefined,
           appEnabled: b.appEnabled !== undefined ? Boolean(b.appEnabled) : undefined,
           openingTime: b.openingTime !== undefined ? String(b.openingTime) : undefined,
@@ -5448,7 +5448,11 @@ export function registerRoutes(app: Express): void {
     async (req: AuthRequest, res: Response) => {
       try {
         const storeId = Number(req.params.storeId);
-        const channel = String(req.params.channel);
+        const channel = String(req.params.channel).trim().toLowerCase();
+        if (!['whatsapp', 'instagram', 'messenger'].includes(channel)) {
+          res.status(400).json({ error: 'قناة البوت غير مدعومة.' });
+          return;
+        }
         const access = await ensureMerchantStoreAccess(req, storeId);
         if (!access.allowed) {
           res.status(403).json({ error: 'غير مصرح 🚫' });
@@ -5464,6 +5468,12 @@ export function registerRoutes(app: Express): void {
           isBotOn?: boolean;
           testMode?: boolean;
         };
+        for (const key of ['isActive', 'isBotOn', 'testMode'] as const) {
+          if (b[key] !== undefined && typeof b[key] !== 'boolean') {
+            res.status(400).json({ error: `القيمة ${key} يجب أن تكون true أو false.` });
+            return;
+          }
+        }
 
         const [existing] = await db
           .select()
@@ -5489,9 +5499,9 @@ export function registerRoutes(app: Express): void {
                   ? String(b.webhookVerifyToken)
                   : existing.webhookVerifyToken,
               displayName: b.displayName !== undefined ? String(b.displayName) : existing.displayName,
-              isActive: b.isActive !== undefined ? Boolean(b.isActive) : existing.isActive,
-              isBotOn: b.isBotOn !== undefined ? Boolean(b.isBotOn) : existing.isBotOn,
-              testMode: b.testMode !== undefined ? Boolean(b.testMode) : existing.testMode,
+              isActive: b.isActive !== undefined ? b.isActive : existing.isActive,
+              isBotOn: b.isBotOn !== undefined ? b.isBotOn : existing.isBotOn,
+              testMode: b.testMode !== undefined ? b.testMode : existing.testMode,
               updatedAt: new Date(),
             })
             .where(eq(botChannels.id, existing.id))
@@ -6347,6 +6357,13 @@ export function registerRoutes(app: Express): void {
         emergencyLocked?: boolean;
       };
 
+      for (const key of ['isOpen', 'emergencyLocked'] as const) {
+        if (b[key] !== undefined && typeof b[key] !== 'boolean') {
+          res.status(400).json({ error: `القيمة ${key} يجب أن تكون true أو false.` });
+          return;
+        }
+      }
+
       const allSectorsForPatch = await getAllGlobalSectors();
       const validStoreType =
         b.storeType !== undefined &&
@@ -6403,7 +6420,7 @@ export function registerRoutes(app: Express): void {
           whatsapp: normWhatsapp,
           isOpen: b.isOpen !== undefined ? Boolean(b.isOpen) : undefined,
           status: b.status !== undefined ? b.status : undefined,
-          emergencyLocked: b.emergencyLocked !== undefined ? Boolean(b.emergencyLocked) : undefined,
+          emergencyLocked: b.emergencyLocked !== undefined ? b.emergencyLocked : undefined,
         })
         .where(eq(stores.id, storeId))
         .returning();
