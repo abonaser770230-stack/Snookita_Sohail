@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 const source = fs.readFileSync(new URL('../src/server/routes.ts', import.meta.url), 'utf8');
 const page = fs.readFileSync(new URL('../src/pages/StoreAdminPage.tsx', import.meta.url), 'utf8');
+const orderService = fs.readFileSync(new URL('../src/server/orderService.ts', import.meta.url), 'utf8');
 const start = source.indexOf("'/api/merchant/store/:storeId/orders/:orderId/payment-confirm'");
 const end = source.indexOf("// Merchant Add Product", start);
 const route = source.slice(start, end);
@@ -14,6 +15,7 @@ const checks = [
   ['return an error instead of HTTP 200 with a null order', /if \\(!updated\\)[\\s\\S]*res\\.status\\(409\\)/.test(route)],
   ['audit only when an update actually occurred', /if \\(updated\\) \\{[\\s\\S]*ORDER_PAYMENT_CONFIRMED/.test(route)],
   ['frontend checks the returned paid order before showing success', /res\\.ok && json\\.order\\?\\.paymentStatus === 'paid'/.test(page)],
+  ['delivery does not mark an unconfirmed wallet transfer as paid', /if \\(order\\.paymentMethod === 'cash'\\) paymentStatus = 'paid'/.test(orderService)],
 ];
 for (const [name, ok] of checks) console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`);
 if (checks.some(([, ok]) => !ok)) process.exit(1);
