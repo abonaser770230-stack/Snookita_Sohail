@@ -41,14 +41,15 @@ export async function processMessengerWebhook(storeId: number, body: Record<stri
       ? String(messaging.postback.payload)
       : undefined;
 
-  const reply = await handleIncomingMessage('messenger', storeId, senderId, messageText, actionId);
-  const fbPayload = formatMessengerQuickReplies(senderId, reply);
-
   const [channelRow] = await db
     .select()
     .from(botChannels)
     .where(and(eq(botChannels.storeId, storeId), eq(botChannels.channel, 'messenger')))
     .limit(1);
+
+  const testMode = channelRow?.testMode ?? true;
+  const reply = await handleIncomingMessage('messenger', storeId, senderId, messageText, actionId, testMode);
+  const fbPayload = formatMessengerQuickReplies(senderId, reply);
 
   const token = channelRow?.accessTokenEncrypted
     ? decryptToken(channelRow.accessTokenEncrypted)
