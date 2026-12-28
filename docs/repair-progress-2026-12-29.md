@@ -137,3 +137,8 @@
 - أضفت endpoint إداري محمياً لإعادة محاولة الطلبات التي فشل تجهيزها، وأظهرت هذه الحالات في صفحة الإدارة مع زر «إعادة محاولة تجهيز المتجر». لا يُفعّل المتجر إلا إذا كان الطلب فاشل التجهيز والمتجر موقوفاً ومقفلاً للطوارئ، وبعد اكتمال التجهيز.
 - فشل retry يبقي المتجر موقوفاً ويترك الطلب بحالة `provisioning_failed`؛ لا يتم فتح المتجر تلقائياً عند الخطأ.
 - وسّعت `verify-store-provisioning-safety.mjs` إلى 25 assertion. نجحت 25/25 عند مطابقة الشروط مباشرة مع المصدر؛ لم يتم تشغيل npm script أو DB runtime بعد.
+
+- فحصت سجل GitHub Actions بعد فشل التثبيت، وحددت السبب الفعلي: npm ERESOLVE بسبب Vite 8.4.6 الذي يطلب esbuild `^0.27 || ^0.28` مقابل esbuild 0.25.12 في المشروع. Drizzle Kit يحتفظ باعتماد esbuild 0.25 الخاص به.
+- رفعت esbuild المباشر إلى `^0.28.0`، وأضفت `verify-build-toolchain.mjs` واختبار `npm run test:build-toolchain` قبل تثبيت الاعتماديات في workflow.
+- لم تُثبت بعد سلامة dependency tree بعد التعديل؛ ننتظر تشغيل workflow على commit الجديد. لا توجد نتيجة TypeScript/build/test ناجحة مؤكدة.
+- لا يزال عدم وجود lockfile نقطة reproducibility مفتوحة.
