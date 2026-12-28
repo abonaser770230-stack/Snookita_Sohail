@@ -8,6 +8,7 @@ const healthPage = fs.readFileSync('src/pages/AdminHealthPage.tsx', 'utf8');
 const vite = fs.readFileSync('vite.config.ts', 'utf8');
 const main = fs.readFileSync('src/main.tsx', 'utf8');
 const env = fs.readFileSync('.env.example', 'utf8');
+const server = fs.readFileSync('server.ts', 'utf8');
 const checks = [
   ['token encryption refuses to generate process-local fallback keys', crypto.includes('TOKEN_ENCRYPTION_KEY must be configured') && !crypto.includes("process.env['TOKEN_ENCRYPTION_KEY'] = raw")],
   ['session signing refuses to generate process-local fallback secrets', auth.includes('SESSION_SECRET must be configured') && !auth.includes("process.env['SESSION_SECRET'] = secret")],
@@ -18,6 +19,7 @@ const checks = [
   ['PWA does not cache live store API responses', !vite.includes('snookita-store-api-cache') && !vite.includes('/^\\/api\\/store\\/') ],
   ['legacy /sw.js service-worker registrations are retired', main.includes("endsWith('/sw.js')") && main.includes('registration.unregister()')],
   ['required secrets are documented in the environment template', env.includes('TOKEN_ENCRYPTION_KEY=') && env.includes('SESSION_SECRET=')],
+  ['dotenv is loaded before database-dependent modules are evaluated', server.trimStart().startsWith("import 'dotenv/config';") && !server.includes('dotenv.config()')],
 ];
 for (const [name, ok] of checks) {
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`);
