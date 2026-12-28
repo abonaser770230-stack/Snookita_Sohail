@@ -14,6 +14,7 @@ const checks = [
   ['simulator UI uses the protected endpoint', drawer.includes('/api/merchant/store/${storeId}/bot-simulate') && drawer.includes('authFetch(')],
   ['simulator UI no longer calls the public live bot endpoint', !drawer.includes('/api/store/${encodeURIComponent(storeIdentifier)}/bot')],
   ['bot engine returns a simulation result without creating a real order', bot.includes('if (testMode)') && bot.includes('لم يتم إنشاء طلب حقيقي')],
+  ['test-mode sessions do not persist customer rows or carts', bot.includes("const hasCustomersTable = !testMode && (await tableExistsInPublic('customers'))")],
 ];
 for (const [name, ok] of checks) {
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`);
