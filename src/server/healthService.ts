@@ -240,13 +240,13 @@ export async function runFullSystemHealthChecks(baseUrlForSelfProbe?: string): P
 
   // 2. Supabase REST connectivity
   checks.push(
-    await runIsolatedCheck(2, 'supabase_connection', 'الاتصال', 'اختبار اتصال Supabase الفعلي (REST API)', async () => {
+    await runIsolatedCheck(2, 'supabase_connection', 'الاتصال', 'اختبار اتصال Supabase الفعلي (REST API / merchant_accounts)', async () => {
       const headers: Record<string, string> = { Accept: 'application/json' };
       if (supaEnv.serviceKey) {
         headers['apikey'] = supaEnv.serviceKey;
         headers['Authorization'] = `Bearer ${supaEnv.serviceKey}`;
       }
-      const resp = await fetch(`${supaEnv.url}/rest/v1/otp_challenges?select=id&limit=1`, {
+      const resp = await fetch(`${supaEnv.url}/rest/v1/merchant_accounts?select=id&limit=1`, {
         method: 'GET',
         headers,
         signal: AbortSignal.timeout(7000),
