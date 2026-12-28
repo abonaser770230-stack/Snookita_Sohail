@@ -23,6 +23,11 @@ export const AdminExportsPage: React.FC = () => {
         );
       }
 
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.toLowerCase().includes('application/zip')) {
+        throw new Error('استجابة التصدير ليست ملف ZIP صالحاً؛ لم يبدأ التنزيل.');
+      }
+
       const blob = await response.blob();
       if (blob.size === 0) {
         throw new Error('ملف التصدير فارغ؛ لم يتم تنزيل أي بيانات.');
