@@ -257,9 +257,6 @@ export async function processWhatsAppWebhook(storeId: number, body: Record<strin
     }
   }
 
-  const reply = await handleIncomingMessage('whatsapp', storeId, from, messageText, actionId);
-  const waPayload = formatWhatsAppPayload(from, reply);
-
   let testMode = true;
   if (await tableExistsSafe('bot_channels')) {
     try {
@@ -274,6 +271,9 @@ export async function processWhatsAppWebhook(storeId: number, body: Record<strin
       testMode = true;
     }
   }
+
+  const reply = await handleIncomingMessage('whatsapp', storeId, from, messageText, actionId, testMode);
+  const waPayload = formatWhatsAppPayload(from, reply);
 
   const outboundLines = [reply.text];
   if (reply.buttons && reply.buttons.length > 0) {
