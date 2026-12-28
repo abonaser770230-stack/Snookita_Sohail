@@ -2,7 +2,11 @@ import React from 'react';
 import { Download } from 'lucide-react';
 import { authFetch } from '../lib/firebase.ts';
 
-export const AdminExportsPage: React.FC = () => {
+interface AdminExportsPageProps {
+  onNavigate: (path: string) => void;
+}
+
+export const AdminExportsPage: React.FC<AdminExportsPageProps> = () => {
   const [isDownloading, setIsDownloading] = React.useState(false);
   const [error, setError] = React.useState('');
 
