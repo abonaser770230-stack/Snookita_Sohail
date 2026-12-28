@@ -24,6 +24,7 @@ check('frontend sends the verified phone with product ratings', page.includes('c
 check('bot tracking requires a valid Yemen phone before looking up orders', bot.includes("customer.currentStep === 'awaiting_track_phone'") && bot.includes('normalizeYemenPhone(customer.phone)'));
 check('bot tracking only reveals an order after matching its stored customer phone', bot.includes('normalizeYemenPhone(row.customerPhone) === verifiedPhone'));
 check('bot tracking refuses mismatched order and phone pairs', bot.includes('لم نتمكن من مطابقة رقم الطلب مع رقم الجوال المرتبط به'));
+check('transient silent refresh failures preserve the last verified order', page.includes('ما زالت آخر بيانات تم التحقق منها معروضة') && page.includes('if (!silent) {') && page.includes('setData(null);'));
 
 console.log(`Tracking privacy checks: ${checks.length}/${checks.length} passed`);
 for (const name of checks) console.log(`PASS ${name}`);
