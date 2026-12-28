@@ -283,3 +283,24 @@
 - يجب تدقيق الفهارس الفريدة والفهارس الجزئية، وCHECK constraints، وNOT NULL، وDEFAULT، وsequence ownership/grants، وtriggers/functions/RLS/grants؛ جرد الأعمدة وحده غير كافٍ.
 - يجب تدقيق حدود المتجر (store_id) في كل استعلام وFK مركب، لأن FK على id منفرد لا يضمن تطابق store_id بين parent/child.
 - Supabase schema منفصل عن Drizzle PostgreSQL؛ لا تفترض تكافؤهما.
+
+
+## مقارنة أولية بين المخططات
+
+### PostgreSQL
+- Drizzle `src/db/schema.ts`: 34 جدولاً.
+- `schema.sql`: 35 جدولاً؛ الجدول الإضافي هو `otp_challenges`، وهو غير موجود في Drizzle schema. مسار OTP الحالي في PostgreSQL يستخدم `two_factor_codes`، لذلك يلزم تحديد ما إذا كان `otp_challenges` بقايا مسار قديم قبل أي حذف أو توحيد.
+- `dbBootstrap.ts` يحتوي تعريفات CREATE TABLE متكررة لبعض الجداول (مثل `merchant_accounts`, `two_factor_codes`, `global_sectors`, `product_ratings`) عبر مسارات bootstrap مختلفة؛ يلزم التأكد من ترتيب التنفيذ وتوافق التعريفات، لا افتراض أن التكرار متطابق.
+
+### Supabase
+- `supabase/schema.sql` يعرّف 5 جداول فقط: `users`, `merchant_accounts`, `stores`, `otp_challenges`, `whatsapp_settings`.
+- `supabaseClient.ts` يحتوي وظائف مزامنة إلى `categories`, `products`, `orders`, `order_items` رغم أن هذه الجداول غير معرفة في `supabase/schema.sql`. يلزم إما مخطط Supabase إضافي غير موجود هنا، أو وقف هذه المزامنة القديمة بعد إثبات عدم اعتماد أي واجهة عليها؛ لا تُعد المزامنة ناجحة لمجرد ابتلاع الخطأ.
+- أسماء/حقول بعض الجداول ليست متطابقة بين PostgreSQL وSupabase؛ مثال: جدول Supabase `stores` يتضمن `owner_account_id` بينما جدول Drizzle stores لا يعرّف هذا العمود. يلزم mapping موثق أو إزالة mirror غير المستخدم.
+- `supabase/schema.sql` يحتوي دوال قديمة `request_otp` و`verify_otp` وجدول `otp_challenges.code` يحفظ الرمز كنص واضح، والتحقق لا يطبق حد محاولات مماثلاً لخدمة PostgreSQL. الدوال مقيدة بـ REVOKE عن PUBLIC/anon/authenticated، ولا يوجد دليل في المصدر الحالي على استخدامها من التطبيق؛ يجب إبقاؤها dormant وعدم تشغيلها كمسار OTP بديل، ثم إزالتها فقط ضمن migration مخطط لها وبعد إثبات عدم الاستعمال.
+- ملف Supabase يحتوي أيضاً DROP TRIGGER / DROP FUNCTION / DROP POLICY وإعادة إنشاء RLS policies؛ لا يُشغّل على قاعدة قائمة دون مراجعة migration آمنة وخطة rollback.
+
+## مخاطر حذف/تبعيات يجب مراجعتها قبل أي قرار
+- معظم جداول المتجر تستخدم ON DELETE CASCADE. حذف متجر قد يحذف merchant account المرتبط وcatalog/customers/orders/notifications/bot channels وغيرها. لا يُنفذ حذف فعلي ضمن هذا التدقيق.
+- `order_items.product_id` و`variant_id` تستخدم ON DELETE SET NULL للمحافظة على snapshot عناصر الطلب، بينما `order_items.order_id` cascade؛ يجب الحفاظ على سجل الطلب المالي.
+- `revenues.order_id` و`reviews.order_id` و`orders.customer_id` تستخدم SET NULL في بعض العلاقات؛ يجب التحقق من سلوك التقارير بعد حذف الطرف المرتبط.
+- يجب مراجعة ON UPDATE، الفهارس الجزئية، unique constraints الفعلية، RLS, policies, grants, triggers, functions, sequences، لا الأعمدة وحدها.
