@@ -49,6 +49,7 @@ jobs:
           npm run test:auth-escalation
           npm run test:auth-ip-rate-limits
           npm run test:central-ip-rate-limits
+          npm run test:store-settings-atomic
 
       - name: Order, payment and privacy checks
         run: |
