@@ -33,14 +33,15 @@ export async function processInstagramWebhook(storeId: number, body: Record<stri
       ? String(messaging.postback.payload)
       : undefined;
 
-  const reply = await handleIncomingMessage('instagram', storeId, senderId, messageText, actionId);
-  const igPayload = formatInstagramQuickReplies(senderId, reply);
-
   const [channelRow] = await db
     .select()
     .from(botChannels)
     .where(and(eq(botChannels.storeId, storeId), eq(botChannels.channel, 'instagram')))
     .limit(1);
+
+  const testMode = channelRow?.testMode ?? true;
+  const reply = await handleIncomingMessage('instagram', storeId, senderId, messageText, actionId, testMode);
+  const igPayload = formatInstagramQuickReplies(senderId, reply);
 
   const token = channelRow?.accessTokenEncrypted
     ? decryptToken(channelRow.accessTokenEncrypted)
