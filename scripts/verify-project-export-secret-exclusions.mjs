@@ -8,5 +8,7 @@ check('private key and certificate formats are excluded', section.includes('pem|
 check('database files and dumps are excluded from project ZIP', section.includes('sqlite|sqlite3|db|dump|bak|backup'));
 check('common credential and token JSON files are excluded', section.includes('credentials.json') && section.includes('service-account.json') && section.includes('client_secret'));
 check('secret-bearing directories are excluded', section.includes("'.ssh'") && section.includes("'secrets'") && section.includes("'credentials'"));
+check('customer uploads and release artifacts are excluded from project ZIP', section.includes("'uploads'") && section.includes("'releases'"));
+check('SQL export redacts personal and payment fields', source.includes('payment.?reference') && source.includes('payment.?receipt') && source.includes('whatsapp|email|address'));
 check('ZIP export still rejects symbolic links and path escapes', source.includes('entry.isSymbolicLink()') && source.includes("fullPath.startsWith(root + path.sep)"));
-console.log('Project export secret exclusion checks: 6/6 passed');
+console.log('Project export secret exclusion checks: 8/8 passed');
