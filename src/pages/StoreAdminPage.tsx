@@ -3380,6 +3380,7 @@ export const StoreAdminPage: React.FC<StoreAdminPageProps> = ({ onNavigate }) =>
       <BotSimulatorDrawer
         open={botPreviewOpen}
         storeIdentifier={currentStore.storeCode}
+        storeId={currentStore.id}
         storeName={currentStore.name}
         onClose={() => setBotPreviewOpen(false)}
         onTrackOrder={(num) => onNavigate(`/track/${num}`)}
