@@ -1504,12 +1504,99 @@ export async function runFullSystemHealthChecks(baseUrlForSelfProbe?: string): P
     ),
   );
 
+  // 32. Verify external provider credentials only when their live channels are enabled.
+  checks.push(
+    await runIsolatedCheck(
+      32,
+      'active_integration_credentials',
+      'التكاملات الخارجية',
+      'جاهزية مفاتيح القنوات المفعلة',
+      async () => {
+        const missing: string[] = [];
+        let activeChannelCount = 0;
+        if (hasTable('bot_channels')) {
+          const channelCols = getCols('bot_channels');
+          if (channelCols.has('channel') && channelCols.has('is_active')) {
+            const botOnClause = channelCols.has('is_bot_on') ? 'AND is_bot_on = TRUE' : '';
+            const testClause = channelCols.has('test_mode') ? 'AND test_mode = FALSE' : '';
+            const tokenExpr = channelCols.has('access_token_encrypted')
+              ? "COALESCE(access_token_encrypted, '') <> '' AS has_access_token"
+              : 'FALSE AS has_access_token';
+            const channelRows = await pool.query(
+              `SELECT channel, ${tokenExpr}
+               FROM public.bot_channels
+               WHERE is_active = TRUE ${botOnClause} ${testClause}`,
+            );
+            const activeChannels = channelRows.rows as Array<{ channel: string; has_access_token: boolean }>;
+            activeChannelCount = activeChannels.length;
+            const metaChannels = activeChannels.filter((row) => ['whatsapp', 'instagram', 'messenger'].includes(String(row.channel)));
+            if (metaChannels.length > 0 && !String(process.env['META_APP_SECRET'] || '').trim()) {
+              missing.push('META_APP_SECRET');
+            }
+            for (const row of activeChannels) {
+              if (['instagram', 'messenger'].includes(String(row.channel)) && !row.has_access_token) {
+                missing.push(`bot_channels.access_token_encrypted (${row.channel})`);
+              }
+              if (row.channel === 'whatsapp' && !row.has_access_token) {
+                if (!String(process.env['ULTRAMSG_TOKEN'] || '').trim()) missing.push('ULTRAMSG_TOKEN');
+                if (!String(process.env['ULTRAMSG_INSTANCE_ID'] || '').trim()) missing.push('ULTRAMSG_INSTANCE_ID');
+              }
+            }
+          } else {
+            return {
+              ok: true,
+              warning: true,
+              count: 0,
+              detail: 'تعذر تدقيق إعدادات القنوات؛ بعض أعمدة bot_channels غير موجودة',
+            };
+          }
+        }
+
+        let telegramConfiguredStores = 0;
+        const currentStoreCols = getCols('stores');
+        if (hasTable('stores') && currentStoreCols.has('notify_telegram_chat_id')) {
+          const telegramRes = await pool.query(
+            `SELECT COUNT(*)::int AS count
+             FROM public.stores
+             WHERE COALESCE(notify_telegram_chat_id, '') <> ''`,
+          );
+          telegramConfiguredStores = Number(telegramRes.rows[0]?.count || 0);
+          if (telegramConfiguredStores > 0 && !String(process.env['TELEGRAM_BOT_TOKEN'] || '').trim()) {
+            missing.push('TELEGRAM_BOT_TOKEN');
+          }
+        }
+
+        if (missing.length > 0) {
+          return {
+            ok: false,
+            count: 0,
+            detail: `مفاتيح لازمة لتكاملات مفعلة غير مضبوطة: ${Array.from(new Set(missing)).join('، ')}. لم تُعرض أي قيمة سرية.`,
+            rawError: `Missing active integration configuration: ${Array.from(new Set(missing)).join(', ')}`,
+          };
+        }
+        if (activeChannelCount === 0 && telegramConfiguredStores === 0) {
+          return {
+            ok: true,
+            warning: true,
+            count: 0,
+            detail: 'لا توجد قنوات خارجية مباشرة مفعلة؛ تم تجاوز فحص مفاتيح المزودين الاختيارية.',
+          };
+        }
+        return {
+          ok: true,
+          count: activeChannelCount + telegramConfiguredStores,
+          detail: `القنوات الحية: ${activeChannelCount} | متاجر Telegram المهيأة: ${telegramConfiguredStores} | المفاتيح المطلوبة موجودة دون عرض قيمها.`,
+        };
+      },
+    ),
+  );
+
   const passCount = checks.filter((c) => c.status === 'pass').length;
   const warningCount = checks.filter((c) => c.status === 'pass' && c.warning).length;
   const failCount = checks.filter((c) => c.status === 'fail').length;
   const notRunCount = checks.filter((c) => c.status === 'not_run').length;
   const issuesCount = failCount + notRunCount;
-  const allHealthy = issuesCount === 0 && checks.length === 31;
+  const allHealthy = issuesCount === 0 && checks.length === 32;
 
   return {
     checkedAt: new Date().toISOString(),
