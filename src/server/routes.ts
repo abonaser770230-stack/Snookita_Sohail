@@ -85,7 +85,6 @@ import {
   getSessionSecret,
 } from './securityService.ts';
 import {
-  deleteSupabaseById,
   getSupabaseConfigStatus,
   inspectSupabaseSchema,
   listSupabaseMerchants,
