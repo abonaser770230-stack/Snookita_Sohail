@@ -1353,47 +1353,40 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
           </section>
         )}
 
-        {/* STEP 1: Store Categories */}
+        {/* STEP 1: Main Sections */}
         {!confirmedOrder && viewStep === 'home' && !normalizedSearch && (
           <section className="space-y-3">
-            <h2 className="font-display font-extrabold text-lg text-[#075E54]">
-              أقسام {store.name}
-            </h2>
-            {visibleCategories.length === 0 ? (
+            <h2 className="font-display font-extrabold text-lg text-[#075E54]">أقسام {store.name}</h2>
+            {visibleSections.length === 0 ? (
               <div className="bg-[#F0F2F5] rounded-2xl p-8 text-center text-sm text-[#075E54] font-bold border border-[#DCE3E8]">
                 لا توجد أصناف متاحة للعرض حالياً في هذا المتجر.
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                {visibleCategories.map((cat, idx) => {
-                  const pricedCount = visibleProducts.filter((p) => p.categoryId === cat.id).length;
+                {visibleSections.map((section, idx) => {
+                  const count = visibleProducts.filter((product) => {
+                    if (product.categoryId === section.id) return true;
+                    const group = data?.categories.find((category) => category.id === product.categoryId);
+                    return Number(group?.parentId) === section.id;
+                  }).length;
                   return (
                     <button
-                      key={cat.id}
+                      key={section.id}
                       type="button"
-                      onClick={() => {
-                        setVisibleLimit(20);
-                        navigateStep('category', cat.id);
-                      }}
+                      onClick={() => navigateStep('section', null, section.id)}
                       className="bg-[#F0F2F5] hover:bg-[#E7F8EE] rounded-2xl border border-[#DCE3E8] hover:border-[#25D366] p-4 text-right space-y-2.5 transition-colors"
                     >
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
-                          <span className="w-7 h-7 rounded-lg bg-[#075E54] text-[#FFFFFF] font-mono-nums font-extrabold text-xs flex items-center justify-center shrink-0">
-                            {idx + 1}
-                          </span>
-                          <span className="text-2xl">{cat.emoji}</span>
+                          <span className="w-7 h-7 rounded-lg bg-[#075E54] text-[#FFFFFF] font-mono-nums font-extrabold text-xs flex items-center justify-center shrink-0">{idx + 1}</span>
+                          <span className="text-2xl">{section.emoji}</span>
                         </div>
-                        <span className="px-2 py-0.5 rounded-lg bg-[#FFFFFF] text-[#075E54] border border-[#DCE3E8] text-[11px] font-mono-nums font-bold">
-                          {pricedCount} صنف
-                        </span>
+                        <span className="px-2 py-0.5 rounded-lg bg-[#FFFFFF] text-[#075E54] border border-[#DCE3E8] text-[11px] font-mono-nums font-bold">{count} صنف</span>
                       </div>
                       <div>
-                        <p className="font-display font-extrabold text-base text-[#075E54]">
-                          {idx + 1}. {cat.name}
-                        </p>
+                        <p className="font-display font-extrabold text-base text-[#075E54]">{idx + 1}. {section.name}</p>
                         <p className="text-[11px] text-[#54656F] font-bold flex items-center gap-1 mt-0.5">
-                          <span>عرض السلع</span>
+                          <span>عرض المجموعات</span>
                           <ArrowRight className="w-3 h-3 rotate-180 text-[#25D366]" />
                         </p>
                       </div>
@@ -1405,12 +1398,54 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
           </section>
         )}
 
+        {/* STEP 2: Product Groups */}
+        {!confirmedOrder && viewStep === 'section' && selectedSection && !normalizedSearch && (
+          <section className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display font-extrabold text-lg text-[#075E54]">{selectedSection.emoji} {selectedSection.name}</h2>
+              <span className="text-xs font-bold text-[#54656F]">{sectionGroups.length} مجموعة</span>
+            </div>
+            {sectionGroups.length > 0 && (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {sectionGroups.map((group, idx) => {
+                  const count = visibleProducts.filter((product) => product.categoryId === group.id).length;
+                  return (
+                    <button
+                      key={group.id}
+                      type="button"
+                      onClick={() => navigateStep('category', group.id, selectedSection.id)}
+                      className="bg-[#F0F2F5] hover:bg-[#E7F8EE] rounded-2xl border border-[#DCE3E8] hover:border-[#25D366] p-4 text-right space-y-2.5 transition-colors"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-2xl">{group.emoji}</span>
+                        <span className="px-2 py-0.5 rounded-lg bg-white text-[#075E54] border border-[#DCE3E8] text-[11px] font-mono-nums font-bold">{count} صنف</span>
+                      </div>
+                      <p className="font-display font-extrabold text-base text-[#075E54]">{idx + 1}. {group.name}</p>
+                      <p className="text-[11px] text-[#54656F] font-bold">عرض الأصناف</p>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {legacySectionProductCount > 0 && (
+              <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 space-y-2">
+                <p className="text-sm font-bold text-amber-900">توجد {legacySectionProductCount} أصناف قديمة مرتبطة بالقسم مباشرة.</p>
+                <p className="text-xs text-amber-800">نعرضها دون نقل تلقائي أو تغيير بياناتها.</p>
+                <button type="button" onClick={() => navigateStep('category', selectedSection.id, selectedSection.id)} className="px-4 py-2 rounded-xl bg-[#075E54] text-white text-xs font-bold">عرض الأصناف القديمة</button>
+              </div>
+            )}
+            {sectionGroups.length === 0 && legacySectionProductCount === 0 && (
+              <div className="bg-[#F0F2F5] rounded-2xl p-6 text-center text-sm font-bold text-[#54656F]">لا توجد مجموعات أو أصناف متاحة في هذا القسم.</div>
+            )}
+          </section>
+        )}
+
         {/* STEP 2: Category Products */}
-        {!confirmedOrder && viewStep === 'category' && selectedCategory && !normalizedSearch && (
+        {!confirmedOrder && viewStep === 'category' && selectedCatalogCategory && !normalizedSearch && (
           <section className="space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="font-display font-extrabold text-lg text-[#075E54]">
-                {selectedCategory.emoji} {selectedCategory.name}
+                {selectedCatalogCategory.emoji} {selectedCatalogCategory.name}
               </h2>
               <span className="text-xs font-bold text-[#54656F]">
                 {categoryProducts.length} صنف متاح
@@ -1424,10 +1459,10 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
                 </p>
                 <button
                   type="button"
-                  onClick={goHome}
+                  onClick={goBack}
                   className="px-5 py-2.5 rounded-xl bg-[#075E54] text-[#FFFFFF] text-xs font-bold"
                 >
-                  العودة للأقسام
+                  العودة
                 </button>
               </div>
             ) : (
