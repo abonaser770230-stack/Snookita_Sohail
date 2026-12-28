@@ -1372,6 +1372,18 @@ async function processIncomingMessageInternal(
       ? input.replace('receipt_uploaded_', '').trim()
       : '';
     const refText = !receiptUrl ? textRaw : '';
+    if (testMode) {
+      const simulatedTotal = cartSubtotal + Number(store.deliveryFee || 0);
+      await saveCustomerState('main_menu', [], { ...stepData, history: [] });
+      return {
+        text: `🧪 تمت محاكاة الطلب في وضع الاختبار. لم يتم إنشاء طلب حقيقي أو اعتماد أي دفعة.\\nالمبلغ التجريبي: ${formatYER(simulatedTotal)}`,
+        buttons: [],
+        navButtons: kuraimiNavBar(0),
+        cartCount: 0,
+        cartTotal: 0,
+        step: 'main_menu',
+      };
+    }
     if (!receiptUrl && refText.length < 3) {
       return {
         text: 'يرجى رفع صورة إشعار الدفع أو كتابة رقم العملية لتأكيد الطلب.',
