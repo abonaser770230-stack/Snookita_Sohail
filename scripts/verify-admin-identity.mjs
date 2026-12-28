@@ -16,6 +16,7 @@ for (const [label, passed] of [
   ['super-admin /api/me does not substitute a hardcoded account ID', avoidsHardcodedId],
   ['Supabase merchant mirror refuses phone-based identity merging', syncMerchant.includes("upsertSupabaseTable('merchant_accounts', payload, 'id')") && !syncMerchant.includes('byPhonePayload')],
   ['Supabase users mirror uses stable account ID as conflict key', syncMerchant.includes("    'id',\n  );")],
+  ['admin reads never import or resurrect Supabase-only merchant rows', !routes.includes('reconcileSupabaseMerchantsIntoPg')],
 ]) {
   console.log(`${passed ? 'PASS' : 'FAIL'}: ${label}`);
   if (!passed) process.exitCode = 1;
