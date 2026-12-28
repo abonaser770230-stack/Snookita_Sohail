@@ -4021,7 +4021,7 @@ export function registerRoutes(app: Express): void {
       if (Array.isArray(b.socialLinks)) {
         try {
           if (b.socialLinks.length > 10) throw new Error('لا يمكن حفظ أكثر من 10 روابط تواصل');
-          const allowedPlatforms = new Set(['instagram', 'facebook', 'tiktok', 'website', 'youtube', 'x']);
+          const allowedPlatforms = new Set(['whatsapp', 'instagram', 'facebook', 'tiktok', 'website', 'youtube', 'x']);
           const seenPlatforms = new Set<string>();
           normalizedSocialLinks = [];
           for (const rawLink of b.socialLinks) {
