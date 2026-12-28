@@ -1515,7 +1515,7 @@ async function processIncomingMessageInternal(
       ? input.replace('track_num_', '')
       : normalizeArabicText(textRaw);
     const cleaned = rawOrder.replace(/^#/, '').trim().toUpperCase();
-    const candidates = /^\\d+$/.test(cleaned) ? [`WS-${cleaned}`, cleaned] : [cleaned];
+    const candidates = /^\d+$/.test(cleaned) ? [`WS-${cleaned}`, cleaned] : [cleaned];
 
     let foundOrder = undefined;
     for (const num of candidates) {
@@ -1543,7 +1543,7 @@ async function processIncomingMessageInternal(
 
     const meta = ORDER_STATUS_META[foundOrder.status] || ORDER_STATUS_META.received;
     return {
-      text: `📦 طلب #${foundOrder.orderNumber}\\nالحالة: ${meta.emoji} ${meta.label}\\n${meta.customerMsg}\\n💰 الإجمالي: ${formatYER(foundOrder.total)}`,
+      text: `📦 طلب #${foundOrder.orderNumber}\nالحالة: ${meta.emoji} ${meta.label}\n${meta.customerMsg}\n💰 الإجمالي: ${formatYER(foundOrder.total)}`,
       buttons: [{ id: `track_num_${foundOrder.orderNumber}`, title: '🔄 تحديث الحالة' }],
       navButtons: kuraimiNavBar(cartCount),
       cartCount,
