@@ -496,6 +496,14 @@ export async function updateOrderStatusTransaction(params: {
     if (!order) throw new Error('الطلب غير موجود في هذا المتجر');
 
     const currentStatus = order.status;
+    const currentPaymentStatus = String(order.paymentStatus || 'pending').toLowerCase();
+    const paymentMethod = String(order.paymentMethod || '').toLowerCase();
+    if (params.newStatus === 'rejected' && currentPaymentStatus === 'paid') {
+      throw new Error('لا يمكن رفض طلب تم تأكيد دفعه؛ يجب تنفيذ مسار استرداد مالي موثق أولاً');
+    }
+    if (params.newStatus === 'delivered' && paymentMethod === 'wallet' && currentPaymentStatus !== 'paid') {
+      throw new Error('لا يمكن تسليم طلب المحفظة قبل تأكيد استلام الحوالة وإثبات الدفع');
+    }
     if (currentStatus === params.newStatus) {
       return { order, changed: false };
     }
