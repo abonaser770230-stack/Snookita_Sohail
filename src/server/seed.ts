@@ -45,7 +45,7 @@ async function runSeed(): Promise<void> {
     const key = `${row.storeType}:${row.categoryKey}:${row.name}`;
     const canonical = canonicalByKey.get(key);
     if (!canonical) {
-      await db.delete(productTemplates).where(eq(productTemplates.id, row.id));
+      // Keep historical template rows; obsolete defaults must never delete merchant-linked history.
       continue;
     }
     if (
