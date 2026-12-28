@@ -4320,7 +4320,7 @@ export function registerRoutes(app: Express): void {
           .from(categories)
           .where(and(eq(categories.id, rawParentId), eq(categories.storeId, storeId)))
           .limit(1);
-        if (!parentRow || Number(parentRow.level || 1) !== 1) {
+        if (!parentRow || Number(parentRow.level || 1) !== 1 || !parentRow.isActive) {
           res.status(400).json({ error: 'القسم الرئيسي غير موجود في متجرك' });
           return;
         }
@@ -4409,6 +4409,10 @@ export function registerRoutes(app: Express): void {
           isActive?: boolean;
           attributeIds?: number[];
         };
+        if (b.isActive !== undefined && typeof b.isActive !== 'boolean') {
+          res.status(400).json({ error: 'isActive يجب أن يكون قيمة منطقية صحيحة' });
+          return;
+        }
         const nextName = b.name !== undefined ? String(b.name).trim().slice(0, 80) : undefined;
         if (nextName !== undefined && nextName.length < 2) {
           res.status(400).json({ error: 'الاسم قصير جداً' });
@@ -4431,7 +4435,7 @@ export function registerRoutes(app: Express): void {
               .from(categories)
               .where(and(eq(categories.id, pid), eq(categories.storeId, storeId)))
               .limit(1);
-            if (!parentRow || Number(parentRow.level || 1) !== 1) {
+            if (!parentRow || Number(parentRow.level || 1) !== 1 || !parentRow.isActive) {
               res.status(400).json({ error: 'القسم الرئيسي غير موجود في متجرك' });
               return;
             }
@@ -4446,7 +4450,7 @@ export function registerRoutes(app: Express): void {
             name: nextName,
             emoji: b.emoji !== undefined ? String(b.emoji).trim().slice(0, 8) : undefined,
             imageUrl: nextImageUrl,
-            isActive: b.isActive !== undefined ? Boolean(b.isActive) : undefined,
+            isActive: typeof b.isActive === 'boolean' ? b.isActive : undefined,
             parentId: nextParentId,
             level: nextLevel,
           })
@@ -4893,12 +4897,20 @@ export function registerRoutes(app: Express): void {
         return;
       }
       const [validCat] = await db
-        .select({ id: categories.id })
+        .select({ id: categories.id, parentId: categories.parentId, level: categories.level, isActive: categories.isActive })
         .from(categories)
         .where(and(eq(categories.id, resolvedCatId), eq(categories.storeId, storeId)))
         .limit(1);
-      if (!validCat) {
-        res.status(400).json({ error: 'القسم المختار غير موجود في متجرك' });
+      if (!validCat || validCat.level !== 2 || !validCat.parentId || !validCat.isActive) {
+        res.status(400).json({ error: 'اختر مجموعة منتجات فعالة داخل قسم رئيسي؛ لا يمكن ربط المنتج بالقسم الرئيسي مباشرة' });
+        return;
+      }
+      const [validParent] = await db.select({ id: categories.id, isActive: categories.isActive })
+        .from(categories)
+        .where(and(eq(categories.id, validCat.parentId), eq(categories.storeId, storeId), eq(categories.level, 1)))
+        .limit(1);
+      if (!validParent || !validParent.isActive) {
+        res.status(400).json({ error: 'القسم الرئيسي للمجموعة غير موجود أو موقوف' });
         return;
       }
 
@@ -5045,6 +5057,12 @@ export function registerRoutes(app: Express): void {
         }
 
         const b = req.body as Record<string, unknown>;
+        for (const field of ['isActive', 'isFeatured'] as const) {
+          if (b[field] !== undefined && typeof b[field] !== 'boolean') {
+            res.status(400).json({ error: `الحقل ${field} يجب أن يكون قيمة منطقية صحيحة` });
+            return;
+          }
+        }
         // Pricing changes are restricted to the store owner and platform developer.
         if (
           !access.isOwner &&
@@ -5126,12 +5144,20 @@ export function registerRoutes(app: Express): void {
         if (b.categoryId !== undefined && Number(b.categoryId) > 0) {
           const candCatId = Number(b.categoryId);
           const [validCat] = await db
-            .select({ id: categories.id })
+            .select({ id: categories.id, parentId: categories.parentId, level: categories.level, isActive: categories.isActive })
             .from(categories)
             .where(and(eq(categories.id, candCatId), eq(categories.storeId, storeId)))
             .limit(1);
-          if (!validCat) {
-            res.status(400).json({ error: 'القسم غير موجود في متجرك' });
+          if (!validCat || validCat.level !== 2 || !validCat.parentId || !validCat.isActive) {
+            res.status(400).json({ error: 'اختر مجموعة منتجات فعالة داخل قسم رئيسي؛ لا يمكن ربط المنتج بالقسم الرئيسي مباشرة' });
+            return;
+          }
+          const [validParent] = await db.select({ id: categories.id, isActive: categories.isActive })
+            .from(categories)
+            .where(and(eq(categories.id, validCat.parentId), eq(categories.storeId, storeId), eq(categories.level, 1)))
+            .limit(1);
+          if (!validParent || !validParent.isActive) {
+            res.status(400).json({ error: 'القسم الرئيسي للمجموعة غير موجود أو موقوف' });
             return;
           }
           nextCategoryId = validCat.id;
@@ -5151,8 +5177,8 @@ export function registerRoutes(app: Express): void {
               b.oldPrice !== undefined ? (b.oldPrice ? String(Number(b.oldPrice)) : null) : undefined,
             imageUrl: nextImage,
             thumbUrl: nextThumb,
-            isActive: b.isActive !== undefined ? Boolean(b.isActive) : undefined,
-            isFeatured: b.isFeatured !== undefined ? Boolean(b.isFeatured) : undefined,
+            isActive: typeof b.isActive === 'boolean' ? b.isActive : undefined,
+            isFeatured: typeof b.isFeatured === 'boolean' ? b.isFeatured : undefined,
           })
           .where(and(eq(products.id, productId), eq(products.storeId, storeId)))
           .returning();
