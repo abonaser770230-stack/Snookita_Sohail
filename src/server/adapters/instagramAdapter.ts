@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db/index.ts';
-import { botChannels } from '../../db/schema.ts';
+import { botChannels, stores } from '../../db/schema.ts';
 import { decryptToken } from '../crypto.ts';
 import { handleIncomingMessage, type BotResponse } from '../botEngine.ts';
 
@@ -39,7 +39,12 @@ export async function processInstagramWebhook(storeId: number, body: Record<stri
     .where(and(eq(botChannels.storeId, storeId), eq(botChannels.channel, 'instagram')))
     .limit(1);
 
-  const testMode = channelRow?.testMode ?? true;
+  const [storeRow] = await db
+    .select({ testMode: stores.testMode })
+    .from(stores)
+    .where(eq(stores.id, storeId))
+    .limit(1);
+  const testMode = storeRow?.testMode !== false || channelRow?.testMode !== false;
   const reply = await handleIncomingMessage('instagram', storeId, senderId, messageText, actionId, testMode);
   const igPayload = formatInstagramQuickReplies(senderId, reply);
 
@@ -58,5 +63,5 @@ export async function processInstagramWebhook(storeId: number, body: Record<stri
     }
   }
 
-  return { reply, igPayload, testMode: channelRow?.testMode ?? true };
+  return { reply, igPayload, testMode };
 }
