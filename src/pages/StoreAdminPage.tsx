@@ -1104,13 +1104,17 @@ export const StoreAdminPage: React.FC<StoreAdminPageProps> = ({ onNavigate }) =>
         `/api/merchant/store/${selectedStoreId}/orders/${orderId}/payment-confirm`,
         { method: 'POST' },
       );
-      const json = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
-      if (res.ok) {
-        showToast(json.message || 'تم الحفظ بنجاح');
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        message?: string;
+        order?: { id?: number; paymentStatus?: string } | null;
+      };
+      if (res.ok && json.order?.paymentStatus === 'paid') {
+        showToast(json.message || 'تم تأكيد الدفع بنجاح');
         notifyStorefrontUpdated();
         await loadOverview(selectedStoreId, true);
       } else {
-        setError(json.error || `خطأ HTTP ${res.status} أثناء تأكيد الدفع`);
+        setError(json.error || 'لم يؤكد الخادم حالة الدفع؛ لم يتم تحديث الطلب.');
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'فشل الاتصال بالخادم أثناء تأكيد الدفع');
