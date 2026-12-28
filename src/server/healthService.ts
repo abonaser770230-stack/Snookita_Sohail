@@ -1591,12 +1591,54 @@ export async function runFullSystemHealthChecks(baseUrlForSelfProbe?: string): P
     ),
   );
 
+  // 33. Verify platform administrator identity configuration without exposing contact values.
+  checks.push(
+    await runIsolatedCheck(
+      33,
+      'platform_admin_identity',
+      'هوية مدير المنصة',
+      'إعداد بيانات المدير الرئيسي',
+      async () => {
+        const adminCountRes = await pool.query<{ count: number }>(
+          `SELECT COUNT(*)::int AS count FROM public.merchant_accounts WHERE role = 'super_admin'`,
+        );
+        const adminCount = Number(adminCountRes.rows[0]?.count || 0);
+        if (adminCount > 1) {
+          return {
+            ok: false,
+            count: adminCount,
+            detail: 'يوجد أكثر من حساب مدير رئيسي؛ يلزم تدقيق يدوي قبل تفعيل الدخول.',
+          };
+        }
+        const missing = [
+          !String(process.env['SUPER_ADMIN_EMAILS'] || '').trim() ? 'SUPER_ADMIN_EMAILS' : '',
+          !String(process.env['SUPER_ADMIN_PHONES'] || '').trim() ? 'SUPER_ADMIN_PHONES' : '',
+          adminCount === 0 && !String(process.env['SUPER_ADMIN_USERNAME'] || '').trim() ? 'SUPER_ADMIN_USERNAME' : '',
+          adminCount === 0 && !String(process.env['SUPER_ADMIN_NAME'] || '').trim() ? 'SUPER_ADMIN_NAME' : '',
+        ].filter(Boolean);
+        if (missing.length > 0) {
+          return {
+            ok: true,
+            warning: true,
+            count: adminCount,
+            detail: `إعداد هوية مدير المنصة غير مكتمل. يلزم ضبط: ${missing.join('، ')} قبل تفعيل تسجيل الدخول. لا تُعرض أي قيمة سرية.`,
+          };
+        }
+        return {
+          ok: true,
+          count: adminCount || 1,
+          detail: 'إعداد هوية المدير الرئيسي مكتمل، ولم تُعرض بيانات الاتصال.',
+        };
+      },
+    ),
+  );
+
   const passCount = checks.filter((c) => c.status === 'pass').length;
   const warningCount = checks.filter((c) => c.status === 'pass' && c.warning).length;
   const failCount = checks.filter((c) => c.status === 'fail').length;
   const notRunCount = checks.filter((c) => c.status === 'not_run').length;
   const issuesCount = failCount + notRunCount;
-  const allHealthy = issuesCount === 0 && checks.length === 32;
+  const allHealthy = issuesCount === 0 && checks.length === 33;
 
   return {
     checkedAt: new Date().toISOString(),
