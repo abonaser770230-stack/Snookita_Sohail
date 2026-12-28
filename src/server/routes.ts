@@ -49,7 +49,6 @@ import { escalateUnacceptedOrders } from './notifications.ts';
 import { createOrderTransaction, updateOrderStatusTransaction } from './orderService.ts';
 import {
   applySectorTemplate3Level,
-  ensureDemoTrackBurgerStore,
   ensureSeeded,
   generateNextStoreCode,
   provisionStoreByType,
@@ -2321,13 +2320,9 @@ export function registerRoutes(app: Express): void {
 
       if (activeStores.length === 0) {
         const allExisting = await loadStoresSafe(false).catch(() => []);
-        if (allExisting.length === 0) {
-          await ensureDemoTrackBurgerStore().catch(() => {});
-          activeStores = await loadStoresSafe(true);
-        } else {
-          // If stores exist but none matched status='active' (e.g. minimal schema), use available stores
-          activeStores = allExisting.filter((s) => s.status !== 'suspended');
-        }
+        // A public GET must remain read-only: never provision demo data as a request side effect.
+        // Startup provisioning is handled by the server bootstrap path.
+        activeStores = allExisting.filter((s) => s.status !== 'suspended');
       }
 
       if (activeStores.length === 0) {
