@@ -311,10 +311,11 @@ export async function handleIncomingMessage(
   externalId: string,
   messageText: string,
   actionId?: string,
+  testMode = false,
 ): Promise<BotResponse> {
   const customerKey = `${storeId}:${channel}:${externalId}`;
   return enqueueBotTask(customerKey, () =>
-    processIncomingMessageInternal(channel, storeId, externalId, messageText, actionId),
+    processIncomingMessageInternal(channel, storeId, externalId, messageText, actionId, testMode),
   );
 }
 
@@ -324,6 +325,7 @@ async function processIncomingMessageInternal(
   externalId: string,
   messageText: string,
   actionId?: string,
+  testMode = false,
 ): Promise<BotResponse> {
   const store = await loadStoreSafeForBot(storeId);
   if (!store || store.status === 'suspended' || store.emergencyLocked) {
@@ -1270,6 +1272,18 @@ async function processIncomingMessageInternal(
     const merchantWalletNum =
       wallets[methodMeta.id]?.trim() || store.walletNumber || store.phone || 'غير مضاف';
     const grandTotal = cartSubtotal + Number(store.deliveryFee || 0);
+
+    if (testMode) {
+      await saveCustomerState('main_menu', [], { ...stepData, history: [] });
+      return {
+        text: `🧪 تمت محاكاة إتمام الطلب بنجاح. لم يتم إنشاء طلب حقيقي أو حفظ عملية دفع.\\nالمبلغ التجريبي: ${formatYER(grandTotal)}\\nأوقف وضع الاختبار فقط عند الجاهزية لاستقبال طلبات فعلية.`,
+        buttons: [],
+        navButtons: kuraimiNavBar(0),
+        cartCount: 0,
+        cartTotal: 0,
+        step: 'main_menu',
+      };
+    }
 
     if (!methodMeta.isWallet) {
       // Cash order immediately placed
