@@ -988,7 +988,7 @@ export const StoreAdminPage: React.FC<StoreAdminPageProps> = ({ onNavigate }) =>
     }
   };
 
-  const handleQuickDeleteProduct = async (productId: number) => {
+  const handleQuickDeactivateProduct = async (productId: number) => {
     if (!selectedStoreId || deletingProdId === productId) return;
     setDeletingProdId(productId);
     setError('');
@@ -1002,7 +1002,7 @@ export const StoreAdminPage: React.FC<StoreAdminPageProps> = ({ onNavigate }) =>
       }
       setConfirmDeleteProdId(null);
       notifyStorefrontUpdated();
-      showToast(json.message || 'تم الحفظ بنجاح');
+      showToast(json.message || 'تم إيقاف الصنف وحفظ بياناته');
       await loadOverview(selectedStoreId, true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'فشل الاتصال بالخادم أثناء إيقاف الصنف');
@@ -2706,13 +2706,13 @@ export const StoreAdminPage: React.FC<StoreAdminPageProps> = ({ onNavigate }) =>
                                         )}
                                       </button>
 
-                                      {/* Delete button with inline confirmation */}
+                                      {/* Deactivate button with inline confirmation */}
                                       {isConfirming ? (
                                         <div className="flex items-center gap-1.5">
                                           <button
                                             type="button"
                                             disabled={deletingProdId === prod.id}
-                                            onClick={() => handleQuickDeleteProduct(prod.id)}
+                                            onClick={() => handleQuickDeactivateProduct(prod.id)}
                                             className="px-3 py-2 rounded-xl bg-[#991B1B] text-[#FFFFFF] text-xs font-bold"
                                           >
                                             {deletingProdId === prod.id ? 'جارٍ الإيقاف...' : 'تأكيد الإيقاف'}
