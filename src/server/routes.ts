@@ -4155,15 +4155,21 @@ export function registerRoutes(app: Express): void {
           ? `تحديث بيانات المتجر: ${changedFields.join('، ')}`
           : `تحديث بيانات المتجر (${updated.name})`;
 
-      await syncAuditToMerchantWhatsApp({
-        storeId,
-        actorIdentifier: access.actor,
-        actorRole: access.isSuperAdmin ? 'super_admin' : 'owner',
-        action: 'STORE_SETTINGS_UPDATED',
-        targetType: 'store',
-        targetId: updated.storeCode,
-        details,
-      }).catch((auditError) => console.warn('Store settings audit notification warning:', auditError));
+      let whatsappSyncStatus = 'failed';
+      try {
+        const sync = await syncAuditToMerchantWhatsApp({
+          storeId,
+          actorIdentifier: access.actor,
+          actorRole: access.isSuperAdmin ? 'super_admin' : 'owner',
+          action: 'STORE_SETTINGS_UPDATED',
+          targetType: 'store',
+          targetId: updated.storeCode,
+          details,
+        });
+        whatsappSyncStatus = sync.whatsappStatus;
+      } catch (auditError) {
+        console.warn('Store settings audit notification warning:', auditError);
+      }
 
       await syncStoreToSupabase({
         id: updated.id,
@@ -4192,7 +4198,7 @@ export function registerRoutes(app: Express): void {
             notifyCallEnabled: null,
             testMode: null,
           };
-      res.json({ store: responseStore, whatsappSyncStatus: sync.whatsappStatus, message: 'تم الحفظ بنجاح' });
+      res.json({ store: responseStore, whatsappSyncStatus, message: 'تم الحفظ بنجاح' });
     } catch (error) {
       console.error('Update store settings error:', error);
       res.status(500).json({ error: formatPgSaveError(error, 'خطأ في حفظ إعدادات المتجر') });
