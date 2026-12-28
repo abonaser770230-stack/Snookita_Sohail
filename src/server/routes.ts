@@ -5458,6 +5458,10 @@ export function registerRoutes(app: Express): void {
         expiresAt?: string;
       };
       const code = String(b.code || '').trim().toUpperCase().replace(/\s+/g, '');
+      if (b.discountType !== undefined && b.discountType !== 'fixed' && b.discountType !== 'percent') {
+        res.status(400).json({ error: 'نوع الخصم غير صالح' });
+        return;
+      }
       const discountType = b.discountType === 'percent' ? 'percent' : 'fixed';
       const discountValue = Number(b.discountValue);
       const minOrder = b.minOrder === undefined ? 0 : Number(b.minOrder);
