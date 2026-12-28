@@ -73,6 +73,48 @@ jobs:
           npm run test:export-account-cleanup
           npm run test:image-upload-signatures
 
+      - name: Create and verify source snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git ls-files | grep -E '(^|/)\\.env($|\\.)' | grep -Ev '(^|/)\\.env\\.example
+        run: |
+          npm run test:schema
+          npm run test:schema-columns
+          npm run test:schema-indexes
+          npm run test:schema-foreign-keys
+          npm run test:schema-types
+          npm run test:store-provisioning
+          npm run test:catalog-hierarchy
+          npm run test:no-destructive-business-data
+          npm run test:store-approval
+          npm run test:admin-store-toggle
+; then
+            echo "Refusing to archive tracked environment secret files."
+            exit 1
+          fi
+          git archive --format=zip --worktree-attributes --output=snookita-repair-source.zip HEAD
+          sha256sum snookita-repair-source.zip > snookita-repair-source.zip.sha256
+          unzip -t snookita-repair-source.zip
+          mkdir -p /tmp/snookita-source-restore-check
+          unzip -q snookita-repair-source.zip -d /tmp/snookita-source-restore-check
+          while IFS= read -r -d '' file; do
+            case "$file" in backups/*|releases/*|uploads/*) continue ;; esac
+            cmp -- "$file" "/tmp/snookita-source-restore-check/$file"
+          done < <(git ls-files -z)
+          sha256sum -c snookita-repair-source.zip.sha256
+          printf 'commit=%s\\nbranch=%s\\nscope=tracked source files only; database and runtime uploads excluded\\n' "$GITHUB_SHA" "$GITHUB_REF_NAME" > snookita-repair-source-manifest.txt
+
+      - name: Upload verified source snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: snookita-repair-source-\${{ github.sha }}
+          path: |
+            snookita-repair-source.zip
+            snookita-repair-source.zip.sha256
+            snookita-repair-source-manifest.txt
+          retention-days: 30
+
       - name: Schema and provisioning checks
         run: |
           npm run test:schema
