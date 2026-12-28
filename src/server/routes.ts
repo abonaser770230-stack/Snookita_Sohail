@@ -423,74 +423,7 @@ type SafeAdminOrderRow = {
   createdAt: Date;
 };
 
-let lastSupaReconcileAt = 0;
-
-async function reconcileSupabaseMerchantsIntoPg(): Promise<void> {
-  // Throttle slightly to avoid hammering Supabase on 5s polling, but always run promptly when stale
-  const now = Date.now();
-  if (now - lastSupaReconcileAt < 4_000) return;
-  lastSupaReconcileAt = now;
-  try {
-    await ensureMerchantAccountsTableStandalone();
-    const hasMerchantTable = await routesTableExists('merchant_accounts');
-    if (!hasMerchantTable) return;
-    const cols = await getRoutesTableCols('merchant_accounts');
-    if (!cols.has('phone') || !cols.has('id')) return;
-
-    const supaRows = await listSupabaseMerchants();
-    if (!supaRows.length) return;
-
-    const existingRes = await pool.query<{ id: number; phone: string | null; username: string | null }>(
-      `SELECT id${cols.has('phone') ? ', phone' : ", '' AS phone"}${cols.has('username') ? ', username' : ", '' AS username"} FROM public.merchant_accounts`,
-    );
-    const knownPhones = new Set<string>();
-    for (const r of existingRes.rows) {
-      for (const v of phoneVariantsList(String(r.phone || ''))) knownPhones.add(v);
-      for (const v of phoneVariantsList(String(r.username || ''))) knownPhones.add(v);
-    }
-
-    for (const sm of supaRows) {
-      if (!sm.phone) continue;
-      const smRole = String(sm.role || '').toLowerCase();
-      if (smRole !== 'owner') continue;
-      const normPhone = normalizeYemenPhone(sm.phone);
-      if (!normPhone) continue;
-      const variants = phoneVariantsList(normPhone);
-      if (variants.some((v) => knownPhones.has(v))) continue;
-
-      // Insert missing merchant from Supabase into PostgreSQL so single DB stays authoritative (zero deletion)
-      const insertCols: string[] = [];
-      const insertVals: unknown[] = [];
-      const addField = (col: string, val: unknown) => {
-        if (cols.has(col)) {
-          insertCols.push(col);
-          insertVals.push(val);
-        }
-      };
-      addField('name', String(sm.name || `تاجر ${normPhone.slice(-4)}`).trim());
-      addField('phone', normPhone);
-      addField('username', normPhone);
-      addField('email', '');
-      addField('role', 'owner');
-      addField('approval_status', sm.approval_status || 'pending');
-      addField('store_id', null);
-      addField('password_hash', '');
-      addField('must_change_password', false);
-      addField('two_factor_enabled', true);
-      addField('is_active', sm.is_active !== false);
-      if (insertCols.length === 0) continue;
-
-      const placeholders = insertCols.map((_, i) => `$${i + 1}`).join(', ');
-      await pool.query(
-        `INSERT INTO public.merchant_accounts (${insertCols.join(', ')}) VALUES (${placeholders})`,
-        insertVals,
-      ).catch(() => {});
-      for (const v of variants) knownPhones.add(v);
-    }
-  } catch {
-    // Non-fatal reconciliation
-  }
-}
+// PostgreSQL is authoritative for merchant accounts. Do not resurrect rows from Supabase on reads.
 
 async function loadOwnersSafe(): Promise<SafeAdminOwnerRow[]> {
   let tableName = 'merchant_accounts';
@@ -5823,7 +5756,6 @@ export function registerRoutes(app: Express): void {
   // ---------------------------------------------------------------------------
   app.get('/api/admin/pending-alerts', requireAuth, requireAdmin, async (_req: AuthRequest, res: Response) => {
     try {
-      await reconcileSupabaseMerchantsIntoPg();
       const [allOwners, unresolvedAlerts] = await Promise.all([
         loadOwnersSafe(),
         routesTableExists('admin_alerts').then((exists) =>
@@ -5974,7 +5906,6 @@ export function registerRoutes(app: Express): void {
 
   app.get('/api/admin/merchants', requireAuth, requireAdmin, async (_req: AuthRequest, res: Response) => {
     try {
-      await reconcileSupabaseMerchantsIntoPg();
       const [owners, allStores] = await Promise.all([
         loadOwnersSafe(),
         loadStoresSafe(false),
@@ -6173,7 +6104,6 @@ export function registerRoutes(app: Express): void {
   app.get('/api/admin/stores', requireAuth, requireAdmin, async (_req: AuthRequest, res: Response) => {
     try {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-      await reconcileSupabaseMerchantsIntoPg();
 
       // Use introspected raw SQL on the exact same PostgreSQL DB as /admin/health
       // so missing optional Drizzle columns never silently drop stores, orders, or pending merchants to 0!
