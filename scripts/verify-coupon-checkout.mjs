@@ -26,6 +26,7 @@ const checks = [
   ['storefront displays discount in the cart total', storefront.includes('خصم الكوبون') && /subtotal - couponDiscount \+ deliveryFee/.test(storefront)],
   ['storefront invalidates preview when cart subtotal changes', storefront.includes('appliedCoupon.subtotal !== subtotal') && storefront.includes('أعد التحقق من كود الخصم')],
   ['storefront uses the server-returned total after order creation', storefront.includes('Number(json.order.total)') && storefront.includes('total: orderTotal')],
+  ['coupon creation rejects unsupported discount types', createCouponRoute.includes("b.discountType !== 'fixed' && b.discountType !== 'percent'")],
   ['coupon creation rejects non-finite values and percentages above 100', createCouponRoute.includes('Number.isFinite(discountValue)') && createCouponRoute.includes("discountType === 'percent' && discountValue > 100")],
   ['coupon creation validates minimum order, maximum uses and expiry', createCouponRoute.includes('Number.isFinite(minOrder)') && createCouponRoute.includes('Number.isSafeInteger(maxUsage)') && createCouponRoute.includes('expiry.getTime() <= Date.now()')],
   ['coupon updates reject non-boolean activation and invalid discount values', patchCouponRoute.includes("typeof b.isActive !== 'boolean'") && patchCouponRoute.includes('Number.isFinite(value)') && patchCouponRoute.includes("existingCoupon.discountType === 'percent' && value > 100")],
