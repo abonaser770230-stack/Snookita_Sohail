@@ -18,7 +18,7 @@ export function getConfiguredSuperAdminPhones(): string[] {
 }
 
 export function getPlatformWhatsappNumber(): string {
-  return normalizeYemenPhone(process.env['PLATFORM_WHATSAPP_NUMBER'] || '') || '';
+  return normalizeYemenPhone(process.env['PLATFORM_WHATSAPP_NUMBER'] || '') || getConfiguredSuperAdminPhones()[0] || '';
 }
 
 export function isConfiguredSuperAdminPhone(raw?: string | null): boolean {
