@@ -240,6 +240,7 @@ export const StoreAdminPage: React.FC<StoreAdminPageProps> = ({ onNavigate }) =>
 
   // Merchant Goods Panel (Kuraimi-style categories + items + prices)
   const [quickCatName, setQuickCatName] = useState('');
+  const [quickCatParentId, setQuickCatParentId] = useState('');
   const [savingQuickCat, setSavingQuickCat] = useState(false);
   const [quickProdCatId, setQuickProdCatId] = useState('');
   const [quickProdName, setQuickProdName] = useState('');
@@ -277,6 +278,25 @@ export const StoreAdminPage: React.FC<StoreAdminPageProps> = ({ onNavigate }) =>
   const [uploadingProdImg, setUploadingProdImg] = useState(false);
   const [savingProd, setSavingProd] = useState(false);
   const prodImgInputRef = useRef<HTMLInputElement | null>(null);
+
+  const activeMainSections = allCategories.filter((category) => Number(category.level || 1) === 1 && category.isActive !== false);
+  const activeMainSectionIds = new Set(activeMainSections.map((category) => category.id));
+  const activeProductGroups = allCategories.filter((category) =>
+    Number(category.level || 1) === 2 &&
+    category.parentId !== null &&
+    category.parentId !== undefined &&
+    activeMainSectionIds.has(Number(category.parentId)) &&
+    category.isActive !== false
+  );
+
+  useEffect(() => {
+    setQuickProdCatId((current) =>
+      activeProductGroups.some((category) => String(category.id) === current)
+        ? current
+        : String(activeProductGroups[0]?.id || ''),
+    );
+  }, [allCategories]);
+
 
   // Discount / Referral Code state
   const [couponCode, setCouponCode] = useState('');
@@ -618,7 +638,7 @@ export const StoreAdminPage: React.FC<StoreAdminPageProps> = ({ onNavigate }) =>
   const resetProductForm = () => {
     setProdForm({
       name: '',
-      categoryId: allCategories[0] ? String(allCategories[0].id) : '',
+      categoryId: activeProductGroups[0] ? String(activeProductGroups[0].id) : '',
       price: '',
       description: '',
       imageUrl: '',
@@ -633,7 +653,7 @@ export const StoreAdminPage: React.FC<StoreAdminPageProps> = ({ onNavigate }) =>
     setShowAddProduct(true);
     setProdForm({
       name: prod.name,
-      categoryId: String(prod.categoryId),
+      categoryId: activeProductGroups.some((category) => category.id === prod.categoryId) ? String(prod.categoryId) : '',
       price: prod.price > 0 ? String(prod.price) : '',
       description: prod.description || '',
       imageUrl: prod.imageUrl || '',
@@ -737,19 +757,21 @@ export const StoreAdminPage: React.FC<StoreAdminPageProps> = ({ onNavigate }) =>
     try {
       const res = await authFetch(`/api/merchant/store/${selectedStoreId}/categories`, {
         method: 'POST',
-        body: JSON.stringify({ name: clean, emoji: '🗂️' }),
+        body: JSON.stringify({ name: clean, emoji: quickCatParentId ? '📦' : '🗂️', parentId: quickCatParentId ? Number(quickCatParentId) : null }),
       });
       const json = (await res.json().catch(() => ({}))) as {
         error?: string;
         message?: string;
-        category?: { id?: number };
+        category?: { id?: number; level?: number };
       };
       if (!res.ok) throw new Error(json.error || `خطأ HTTP ${res.status} أثناء حفظ القسم`);
       setQuickCatName('');
-      if (json.category?.id) {
+      if (json.category?.id && json.category.level === 2) {
         setQuickProdCatId(String(json.category.id));
+      } else {
+        setQuickProdCatId('');
       }
-      showToast(json.message || 'تم الحفظ بنجاح');
+      showToast(json.message || (quickCatParentId ? 'تم إنشاء مجموعة المنتجات' : 'تم إنشاء القسم الرئيسي'));
       await loadOverview(selectedStoreId, true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'فشل الاتصال بالخادم أثناء حفظ القسم');
@@ -788,8 +810,8 @@ export const StoreAdminPage: React.FC<StoreAdminPageProps> = ({ onNavigate }) =>
   const handleQuickAddProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedStoreId || savingQuickProd) return;
-    if (allCategories.length === 0 || !quickProdCatId || !allCategories.some((c) => String(c.id) === quickProdCatId)) {
-      setError('يجب إضافة أو اختيار قسم موجود أولاً لإضافة الصنف بداخله');
+    if (activeProductGroups.length === 0 || !quickProdCatId || !activeProductGroups.some((c) => String(c.id) === quickProdCatId)) {
+      setError('أنشئ قسماً رئيسياً ثم مجموعة منتجات تحته، وبعدها أضف الصنف داخل المجموعة');
       return;
     }
     const cleanName = quickProdName.trim();
@@ -2365,15 +2387,26 @@ export const StoreAdminPage: React.FC<StoreAdminPageProps> = ({ onNavigate }) =>
                 <div className="flex items-center gap-2">
                   <PlusCircle className="w-5 h-5 text-[#075E54]" />
                   <h3 className="font-display font-extrabold text-base text-[#075E54]">
-                    إضافة قسم جديد
+                    إضافة قسم رئيسي أو مجموعة منتجات
                   </h3>
                 </div>
-                <div className="flex flex-col sm:flex-row gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <select
+                    value={quickCatParentId}
+                    onChange={(e) => setQuickCatParentId(e.target.value)}
+                    aria-label="القسم الرئيسي للمجموعة"
+                    className="px-3.5 py-2.5 rounded-xl bg-[#FFFFFF] border border-[#DCE3E8] text-sm font-bold text-[#075E54]"
+                  >
+                    <option value="">إنشاء قسم رئيسي</option>
+                    {activeMainSections.map((section) => (
+                      <option key={section.id} value={String(section.id)}>مجموعة داخل: {section.name}</option>
+                    ))}
+                  </select>
                   <input
                     type="text"
                     value={quickCatName}
                     onChange={(e) => setQuickCatName(e.target.value)}
-                    placeholder="اسم القسم (مثال: المشروبات، الألبان، السندويشات)"
+                    placeholder={quickCatParentId ? 'اسم مجموعة المنتجات (مثال: عصائر، مياه، مشروبات ساخنة)' : 'اسم القسم الرئيسي (مثال: المشروبات، الألبان، السندويشات)'}
                     required
                     className="flex-1 px-3.5 py-2.5 rounded-xl bg-[#FFFFFF] border border-[#DCE3E8] text-sm font-bold text-[#075E54] placeholder:text-[#54656F]/60 focus:outline-none focus:border-[#25D366]"
                   />
@@ -2383,7 +2416,7 @@ export const StoreAdminPage: React.FC<StoreAdminPageProps> = ({ onNavigate }) =>
                     className="px-5 py-2.5 rounded-xl bg-[#075E54] hover:bg-[#054A42] disabled:opacity-50 text-[#FFFFFF] text-sm font-extrabold flex items-center justify-center gap-1.5 shrink-0"
                   >
                     <Plus className="w-4 h-4 text-[#25D366]" />
-                    <span>{savingQuickCat ? 'جاري الحفظ...' : 'إضافة قسم'}</span>
+                    <span>{savingQuickCat ? 'جاري الحفظ...' : quickCatParentId ? 'إضافة مجموعة' : 'إضافة قسم'}</span>
                   </button>
                 </div>
               </form>
@@ -2402,9 +2435,9 @@ export const StoreAdminPage: React.FC<StoreAdminPageProps> = ({ onNavigate }) =>
                   </div>
                 </div>
 
-                {allCategories.length === 0 ? (
+                {activeProductGroups.length === 0 ? (
                   <p className="text-xs font-bold text-[#54656F] bg-[#FFFFFF] rounded-xl p-3 border border-[#DCE3E8]">
-                    أضف قسماً أولاً من المربع المجاور لتتمكن من إضافة الأصناف بداخله.
+                    أنشئ قسماً رئيسياً، ثم اختره من نموذج الإضافة المجاور لإنشاء مجموعة منتجات داخله. تُضاف الأصناف داخل المجموعات فقط.
                   </p>
                 ) : (
                   <>
@@ -2419,11 +2452,14 @@ export const StoreAdminPage: React.FC<StoreAdminPageProps> = ({ onNavigate }) =>
                         onChange={(e) => setQuickProdCatId(e.target.value)}
                         className="px-3 py-2.5 rounded-xl bg-[#FFFFFF] border border-[#DCE3E8] text-sm font-bold text-[#075E54] focus:outline-none focus:border-[#25D366]"
                       >
-                        {allCategories.map((c, idx) => (
-                          <option key={c.id} value={String(c.id)}>
-                            {idx + 1}. {c.name}
-                          </option>
-                        ))}
+                        {activeProductGroups.map((group, idx) => {
+                          const parent = allCategories.find((item) => item.id === group.parentId);
+                          return (
+                            <option key={group.id} value={String(group.id)}>
+                              {idx + 1}. {parent?.name ? `${parent.name} / ` : ''}{group.name}
+                            </option>
+                          );
+                        })}
                       </select>
                       <input
                         ref={addProdInputRef}
