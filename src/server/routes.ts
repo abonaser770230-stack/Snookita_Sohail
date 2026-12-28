@@ -148,6 +148,7 @@ import {
   normalizeYemenPhone,
 } from '../shared/whatsappConfig.ts';
 import {
+  getConfiguredSuperAdminPhones,
   getPlatformWhatsappNumber,
   isConfiguredSuperAdminIdentifier,
   isConfiguredSuperAdminPhone,
