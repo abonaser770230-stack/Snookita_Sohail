@@ -1,7 +1,7 @@
+import 'dotenv/config';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import dotenv from 'dotenv';
 import express from 'express';
 import { registerRoutes } from './src/server/routes.ts';
 import { escalateUnacceptedOrders } from './src/server/notifications.ts';
@@ -17,7 +17,6 @@ import { ensureDemoTrackBurgerStore } from './src/server/seed.ts';
 import { adminAuth } from './src/lib/firebase-admin.ts';
 import { SUPER_ADMIN_EMAILS } from './src/shared/whatsappConfig.ts';
 
-dotenv.config();
 getSupabaseConfigStatus();
 
 const PORT = 3000;
