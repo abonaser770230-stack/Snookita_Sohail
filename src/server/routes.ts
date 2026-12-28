@@ -145,23 +145,15 @@ import { getSectorTemplate } from '../shared/catalogTemplates3Level.ts';
 import {
   buildWhatsAppUrl,
   INVALID_YEMEN_PHONE_MSG,
-  isSuperAdminIdentifier,
   normalizeYemenPhone,
-  SERVER_SMS_SENDER,
-  SUPER_ADMIN_PHONES,
 } from '../shared/whatsappConfig.ts';
+import {
+  getPlatformWhatsappNumber,
+  isConfiguredSuperAdminIdentifier,
+  isConfiguredSuperAdminPhone,
+} from './platformIdentity.ts';
 
-const STATIC_SUPER_ADMIN_ACCOUNT = {
-  id: 1,
-  storeId: null as number | null,
-  role: 'super_admin' as const,
-  approvalStatus: 'approved',
-  name: 'Snookita Media',
-  phone: '967771303316',
-  email: 'abonaser770230@gmail.com',
-  username: 'superadmin',
-  mustChangePassword: false,
-};
+
 
 const UPLOADS_DIR = path.resolve(process.cwd(), 'uploads');
 
@@ -1226,16 +1218,33 @@ export function registerRoutes(app: Express): void {
       if (req.merchantSession) {
         const isSuper = req.merchantSession.role === 'super_admin';
         if (isSuper) {
+          const [superAdminRow] = await db.select({
+            id: merchantAccounts.id,
+            role: merchantAccounts.role,
+            approvalStatus: merchantAccounts.approvalStatus,
+            storeId: merchantAccounts.storeId,
+            name: merchantAccounts.name,
+            phone: merchantAccounts.phone,
+            email: merchantAccounts.email,
+            username: merchantAccounts.username,
+          }).from(merchantAccounts)
+            .where(and(
+              eq(merchantAccounts.id, req.merchantSession.accountId),
+              eq(merchantAccounts.role, 'super_admin'),
+            )).limit(1);
+          if (!superAdminRow) {
+            res.status(401).json({ error: 'حساب المدير الرئيسي غير موجود أو لم يعد مخولاً' });
+            return;
+          }
           accountInfo = {
-            // The database account ID is authoritative; it is not guaranteed to be 1.
-            id: req.merchantSession.accountId,
-            role: 'super_admin',
-            approvalStatus: 'approved',
-            storeId: null,
-            name: STATIC_SUPER_ADMIN_ACCOUNT.name,
-            phone: STATIC_SUPER_ADMIN_ACCOUNT.phone,
-            email: STATIC_SUPER_ADMIN_ACCOUNT.email,
-            username: STATIC_SUPER_ADMIN_ACCOUNT.username,
+            id: superAdminRow.id,
+            role: superAdminRow.role,
+            approvalStatus: superAdminRow.approvalStatus,
+            storeId: superAdminRow.storeId,
+            name: superAdminRow.name,
+            phone: superAdminRow.phone,
+            email: superAdminRow.email,
+            username: superAdminRow.username,
           };
           assignedStores = await loadStoresSafe(false).catch(() => []);
         } else {
@@ -3624,7 +3633,7 @@ export function registerRoutes(app: Express): void {
       }
 
       const normalizedFrom = normalizeYemenPhone(rawFrom) || '';
-      if (!normalizedFrom || !(SUPER_ADMIN_PHONES as readonly string[]).includes(normalizedFrom)) {
+      if (!normalizedFrom || !isConfiguredSuperAdminPhone(normalizedFrom)) {
         res.status(403).json({ error: 'غير مصرح — هذا الإجراء خاص بواتساب الأدمن الرئيسي فقط' });
         return;
       }
@@ -6137,13 +6146,13 @@ export function registerRoutes(app: Express): void {
           merchantContact: contactDisplay,
           message: existingAlert?.title || alertTitle,
           whatsappRecipient:
-            parsedBody.whatsappRecipient || normalizeYemenPhone(SERVER_SMS_SENDER) || '967771303316',
+            parsedBody.whatsappRecipient || getPlatformWhatsappNumber(),
           whatsappStatus: parsedBody.whatsappStatus || 'preview_only',
           whatsappDirectUrl:
             parsedBody.whatsappDirectUrl ||
-            buildWhatsAppUrl(SERVER_SMS_SENDER, `${alertTitle}\n\n[قبول] / [رفض]`),
+            buildWhatsAppUrl(getPlatformWhatsappNumber(), `${alertTitle}\n\n[قبول] / [رفض]`),
           smsSender: existingAlert?.smsSender || process.env['TWILIO_FROM_NUMBER'] || (process.env['TEXTBEE_API_KEY'] ? 'TextBee device SIM' : 'غير مضبوط'),
-          smsRecipient: existingAlert?.smsRecipient || SERVER_SMS_SENDER,
+          smsRecipient: existingAlert?.smsRecipient || getPlatformWhatsappNumber(),
           smsStatus: existingAlert?.smsStatus || 'backup_ready',
           createdAt: existingAlert?.createdAt || owner.createdAt,
         };
@@ -6192,7 +6201,7 @@ export function registerRoutes(app: Express): void {
     if (!(await enforceIpRateLimit(req, res, 'auth-otp', 5, 15 * 60 * 1000, 'تجاوزت عدد طلبات رمز التحقق المسموح به من هذا الاتصال'))) return;
     try {
       const rawPhone = String((req.body as { phone?: string })?.phone || '').trim();
-      if (!rawPhone || !isSuperAdminIdentifier(rawPhone)) {
+      if (!rawPhone || !isConfiguredSuperAdminIdentifier(rawPhone)) {
         res.status(400).json({ error: 'يرجى إدخال رقم المدير الرئيسي المسجل' });
         return;
       }
@@ -6211,7 +6220,7 @@ export function registerRoutes(app: Express): void {
         res.status(400).json({ error: 'يرجى إدخال الهاتف ومعرّف التحدي والحساب ورمز التحقق' });
         return;
       }
-      if (!isSuperAdminIdentifier(b.phone)) {
+      if (!isConfiguredSuperAdminIdentifier(b.phone)) {
         res.status(403).json({ error: 'هذا المسار مخصص لهوية المدير الرئيسي' });
         return;
       }
