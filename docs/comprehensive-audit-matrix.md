@@ -202,6 +202,8 @@
 - أضيف `test:store-settings-atomic` إلى CI. اجتازت assertions المصدرية 8/8 بعد ضبط matcher؛ لا يزال الاختبار الفعلي على PostgreSQL غير متاح.
 
 ### CI — حماية البيانات واتساق إعدادات المتجر
+- نجح run 176 على commit `7c590914359dd56492ffa54ebed0eb1436544006` بعد إضافة حواجز الدفع، واجتاز جميع مراحل workflow والاختبارات المسجلة بما فيها `test:orders`.
+
 - نجح run 172 على commit `bd46116a4e9d429d36228a4d3c8755b376f99009` بجميع المراحل والاختبارات، بما فيها `test:no-destructive-business-data` و`test:financial-history-protection` و`test:store-settings-atomic`.
 - أضيفت بعد ذلك قواعد آلة حالات الطلبات الخاصة بدفع المحفظة والاسترداد؛ لم تدخل في هذا التشغيل وتنتظر CI أحدث.
 
