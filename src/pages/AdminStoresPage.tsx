@@ -592,6 +592,7 @@ export const AdminStoresPage: React.FC<AdminStoresPageProps> = ({ onNavigate }) 
     if (decidingIdsRef.current.has(accountId) || busyKey === `m-${accountId}`) return;
     const target = merchants.find((m) => m.id === accountId);
     if (!target || target.approvalStatus !== 'pending') return;
+    if (action === 'approve' && !window.confirm('هل تؤكد الموافقة على حساب هذا التاجر؟ ستُعتمد هوية الحساب، أما إنشاء المتجر فيبقى بقرار مستقل.')) return;
 
     decidingIdsRef.current.add(accountId);
     setBusyKey(`m-${accountId}`);
@@ -641,6 +642,7 @@ export const AdminStoresPage: React.FC<AdminStoresPageProps> = ({ onNavigate }) 
   };
 
   const handleStoreApplicationDecision = async (applicationId: number, action: 'approve' | 'reject') => {
+    if (action === 'approve' && !window.confirm('ستتم الموافقة وإنشاء المتجر، وسيبقى موقوفاً حتى اكتمال التجهيز. هل تريد المتابعة؟')) return;
     const key = `sa-${applicationId}`;
     if (busyKey === key) return;
     setBusyKey(key);
@@ -686,6 +688,8 @@ export const AdminStoresPage: React.FC<AdminStoresPageProps> = ({ onNavigate }) 
 
   const handleToggleStoreAvailability = async (store: AdminStoreRow) => {
     const nextStatus = storeIsActive(store) ? 'suspended' : 'active';
+    const confirmMessage = nextStatus === 'active' ? 'هل تؤكد إعادة تشغيل المتجر؟' : 'هل تؤكد إيقاف المتجر فوراً ومنع استقبال طلبات جديدة؟';
+    if (!window.confirm(confirmMessage)) return;
     const key = `store-${store.id}`;
     if (busyKey === key) return;
     setBusyKey(key);
