@@ -5535,15 +5535,35 @@ export function registerRoutes(app: Express): void {
           res.status(403).json({ error: 'غير مصرح 🚫' });
           return;
         }
-        const b = req.body as { isActive?: boolean; discountValue?: number };
+        const b = req.body as { isActive?: boolean; discountValue?: number | string };
+        if (b.isActive !== undefined && typeof b.isActive !== 'boolean') {
+          res.status(400).json({ error: 'isActive يجب أن يكون قيمة منطقية صحيحة' });
+          return;
+        }
+        const [existingCoupon] = await db.select().from(coupons)
+          .where(and(eq(coupons.id, couponId), eq(coupons.storeId, storeId))).limit(1);
+        if (!existingCoupon) {
+          res.status(404).json({ error: 'كود الخصم غير موجود في هذا المتجر' });
+          return;
+        }
+        let nextDiscountValue: string | undefined;
+        if (b.discountValue !== undefined) {
+          const value = Number(b.discountValue);
+          if (!Number.isFinite(value) || value <= 0 || (existingCoupon.discountType === 'percent' && value > 100)) {
+            res.status(400).json({ error: 'قيمة الخصم غير صالحة؛ النسبة يجب ألا تتجاوز 100%' });
+            return;
+          }
+          nextDiscountValue = String(value);
+        }
+        if (b.isActive === undefined && nextDiscountValue === undefined) {
+          res.status(400).json({ error: 'لا توجد تغييرات صالحة لحفظها' });
+          return;
+        }
         const [updated] = await db
           .update(coupons)
           .set({
-            isActive: b.isActive !== undefined ? Boolean(b.isActive) : undefined,
-            discountValue:
-              b.discountValue !== undefined && Number(b.discountValue) > 0
-                ? String(Number(b.discountValue))
-                : undefined,
+            isActive: typeof b.isActive === 'boolean' ? b.isActive : undefined,
+            discountValue: nextDiscountValue,
           })
           .where(and(eq(coupons.id, couponId), eq(coupons.storeId, storeId)))
           .returning();
