@@ -5397,18 +5397,52 @@ export function registerRoutes(app: Express): void {
         res.status(403).json({ error: 'غير مصرح 🚫' });
         return;
       }
-      const b = req.body as { title: string; category?: string; amount: number; note?: string; expenseDate?: string };
+      const b = req.body as { title?: string; category?: string; amount?: number | string; note?: string; expenseDate?: string };
+      const title = String(b.title || '').trim();
+      const category = String(b.category || 'تشغيل').trim();
+      const amount = Number(b.amount);
+      const note = String(b.note || '').trim();
+      const expenseDate = String(b.expenseDate || new Date().toISOString().slice(0, 10)).trim();
+      const parsedExpenseDate = new Date(`${expenseDate}T00:00:00.000Z`);
+      const validExpenseDate = /^\d{4}-\d{2}-\d{2}$/.test(expenseDate) &&
+        Number.isFinite(parsedExpenseDate.getTime()) &&
+        parsedExpenseDate.toISOString().slice(0, 10) === expenseDate;
+      if (title.length < 2 || title.length > 120) {
+        res.status(400).json({ error: 'اسم المصروف يجب أن يكون بين حرفين و120 حرفاً' });
+        return;
+      }
+      if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000000000) {
+        res.status(400).json({ error: 'قيمة المصروف يجب أن تكون رقماً موجباً صالحاً' });
+        return;
+      }
+      if (category.length < 2 || category.length > 50 || note.length > 1000) {
+        res.status(400).json({ error: 'تصنيف المصروف أو ملاحظاته يتجاوز الحدود المسموحة' });
+        return;
+      }
+      if (!validExpenseDate) {
+        res.status(400).json({ error: 'تاريخ المصروف غير صالح' });
+        return;
+      }
       const [created] = await db
         .insert(expenses)
         .values({
           storeId,
-          title: String(b.title || '').trim(),
-          category: String(b.category || 'تشغيل'),
-          amount: String(Number(b.amount || 0)),
-          note: String(b.note || ''),
-          expenseDate: b.expenseDate || new Date().toISOString().slice(0, 10),
+          title,
+          category,
+          amount: String(amount),
+          note,
+          expenseDate,
         })
         .returning();
+      await logAudit({
+        storeId,
+        actorIdentifier: access.actor,
+        actorRole: access.isSuperAdmin ? 'super_admin' : 'owner',
+        action: 'EXPENSE_CREATED',
+        targetType: 'expense',
+        targetId: String(created.id),
+        details: `إضافة مصروف: ${title} بقيمة ${amount}`,
+      }).catch((auditError) => console.warn('Expense audit warning:', auditError));
       res.status(201).json({ expense: { ...created, amount: Number(created.amount) } });
     } catch (error) {
       console.error('Create expense error:', error);
