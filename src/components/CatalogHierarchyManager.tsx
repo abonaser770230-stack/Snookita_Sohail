@@ -98,7 +98,7 @@ export const CatalogHierarchyManager: React.FC<CatalogHierarchyManagerProps> = (
   const [savingProdId, setSavingProdId] = useState<number | null>(null);
   const [togglingProdId, setTogglingProdId] = useState<number | null>(null);
 
-  // Inline 2-step delete confirmation (zero window.confirm)
+  // Inline 2-step deactivation confirmation (zero window.confirm)
   const [pendingDelete, setPendingDelete] = useState<{
     type: 'category' | 'product';
     id: number;
@@ -658,7 +658,7 @@ export const CatalogHierarchyManager: React.FC<CatalogHierarchyManagerProps> = (
         </div>
       )}
 
-      {/* Inline 2-step Delete Confirmation */}
+      {/* Inline 2-step Deactivation Confirmation */}
       {pendingDelete && (
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 rounded-2xl bg-[#FEF2F2] border border-[#DC2626]/30 text-[#991B1B]">
           <p className="text-xs font-bold">
