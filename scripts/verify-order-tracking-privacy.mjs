@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 const routes = fs.readFileSync('src/server/routes.ts', 'utf8');
 const page = fs.readFileSync('src/pages/TrackOrderPage.tsx', 'utf8');
+const bot = fs.readFileSync('src/server/botEngine.ts', 'utf8');
 const checks = [];
 const check = (name, condition) => { assert.ok(condition, name); checks.push(name); };
 
@@ -20,6 +21,9 @@ check('order reviews validate the phone inside the locked transaction', routes.i
 check('product ratings validate the phone inside the locked transaction', routes.includes('isTrackingPhoneValid(lockedOrder.customerPhone, body.customerPhone)'));
 check('frontend sends the verified phone with cancellation and reviews', page.includes("customerPhone }),") && page.includes('JSON.stringify({ rating, comment, customerPhone })'));
 check('frontend sends the verified phone with product ratings', page.includes('customerPhone,') && page.includes('orderNumber: data.order.orderNumber'));
+check('bot tracking requires a valid Yemen phone before looking up orders', bot.includes("customer.currentStep === 'awaiting_track_phone'") && bot.includes('normalizeYemenPhone(customer.phone)'));
+check('bot tracking only reveals an order after matching its stored customer phone', bot.includes('normalizeYemenPhone(row.customerPhone) === verifiedPhone'));
+check('bot tracking refuses mismatched order and phone pairs', bot.includes('لم نتمكن من مطابقة رقم الطلب مع رقم الجوال المرتبط به'));
 
 console.log(`Tracking privacy checks: ${checks.length}/${checks.length} passed`);
 for (const name of checks) console.log(`PASS ${name}`);
