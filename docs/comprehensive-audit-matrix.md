@@ -192,7 +192,7 @@
 - أصبحت هذه التغييرات ضمن transaction واحدة تشمل صف المتجر وحساب المالك وروابط التواصل. فشل أي جزء يعيد المعاملة كاملة.
 - أضيف تحقق deliveryFee/minOrder من الأرقام المحدودة غير السالبة، والتحقق من بنية walletNumbersJson، وحصر روابط التواصل في منصات مدعومة دون تكرار، مع URL sanitization وقبول WhatsApp الذي ترسله الواجهة.
 - فشل إرسال إشعار تدقيق WhatsApp لم يعد يحوّل عملية حفظ ناجحة إلى HTTP 500؛ يتم إظهار حالة الإشعار منفصلة.
-- أضيف `test:store-settings-atomic` إلى CI.
+- أضيف `test:store-settings-atomic` إلى CI. اجتازت assertions المصدرية 8/8 بعد ضبط matcher؛ لا يزال الاختبار الفعلي على PostgreSQL غير متاح.
 
 ## سجل جداول PostgreSQL — 34 جدولاً في Drizzle schema
 
