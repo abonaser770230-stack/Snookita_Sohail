@@ -304,3 +304,13 @@
 - `order_items.product_id` و`variant_id` تستخدم ON DELETE SET NULL للمحافظة على snapshot عناصر الطلب، بينما `order_items.order_id` cascade؛ يجب الحفاظ على سجل الطلب المالي.
 - `revenues.order_id` و`reviews.order_id` و`orders.customer_id` تستخدم SET NULL في بعض العلاقات؛ يجب التحقق من سلوك التقارير بعد حذف الطرف المرتبط.
 - يجب مراجعة ON UPDATE، الفهارس الجزئية، unique constraints الفعلية، RLS, policies, grants, triggers, functions, sequences، لا الأعمدة وحدها.
+
+
+## migrations ذات الأثر الحاذف — ممنوع تشغيلها ضمن المراجعة
+
+تم فحص ملفات migrations الموجودة فقط، ولم يتم تنفيذها:
+- `004_remove_staff_system.sql` (مكررة في `migrations/` و`supabase/migrations/`): تحذف صفوف staff من users وmerchant_accounts وstore_admins، وتحذف إعدادات `staff_perms:%` وجدول `permissions` وعمود `permissions_json`، وتغيّر قيود الأدوار.
+- `005_remove_inventory_system.sql` (مكررة في المسارين): تحذف جدولي inventory وinventory_movements، وتحذف أعمدة stock وstock_qty وlow_stock_threshold من products وproduct_variants، وتحذف إشعارات مرتبطة بالمخزون.
+- يوجد اختبار parity يضمن تطابق نسختي PostgreSQL وSupabase، واختبار آخر يؤكد أن dbBootstrap لا يشغّل هذه migrations تلقائياً.
+- لم يتم تشغيل هذه الملفات، ولم يتم حذف أي بيانات أو أعمدة أو جداول. يلزم قبل أي تشغيل لاحق إثبات أن الميزات/البيانات غير مطلوبة، وجرد الصفوف المتأثرة، ونسخة احتياطية قابلة للاستعادة واختبار استعادة مستقل، وموافقة صريحة منفصلة.
+
