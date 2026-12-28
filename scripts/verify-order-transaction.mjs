@@ -13,6 +13,9 @@ const checks = [
   ['idempotency is rechecked inside the locked transaction', /if \(hasClientRequestIdColumn && cleanClientReqId\)[\s\S]*?tx\s*\.select\(\)[\s\S]*?eq\(orders\.clientRequestId, cleanClientReqId\)/.test(txBody)],
   ['duplicate retry returns before notifications are repeated', /if \(created\.duplicate\) return created\.order;/.test(source)],
   ['no out-of-transaction generator import/call remains', !source.includes('generateNextOrderNumber')],
+  ['wallet order cannot be delivered before payment is confirmed', source.includes("params.newStatus === 'delivered' && paymentMethod === 'wallet' && currentPaymentStatus !== 'paid'")],
+  ['paid order cannot be rejected without a refund workflow', source.includes("params.newStatus === 'rejected' && currentPaymentStatus === 'paid'")],
+  ['cash payment is marked paid only on delivery', /if \(order\.paymentMethod === 'cash'\) paymentStatus = 'paid'/.test(source) && !/paymentMethod === 'wallet'\) paymentStatus = 'paid'/.test(source)],
 ];
 let failed = false;
 for (const [label, passed] of checks) {
