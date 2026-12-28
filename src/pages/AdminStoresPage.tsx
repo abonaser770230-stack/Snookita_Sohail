@@ -1373,7 +1373,7 @@ export const AdminStoresPage: React.FC<AdminStoresPageProps> = ({ onNavigate }) 
                     طلبات الموافقة (التجار قيد المراجعة)
                   </h2>
                   <p className="text-xs text-[#54656F] mt-1">
-                    قبول التاجر يفعّل متجره مباشرة بدون إنشاء متجر مكرر
+                    تتم مراجعة حساب التاجر وطلب إنشاء المتجر كلٌّ على حدة؛ موافقة الحساب لا تنشئ متجراً جديداً.
                   </p>
                 </div>
 
