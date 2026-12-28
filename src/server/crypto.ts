@@ -5,10 +5,9 @@ function deriveKey(raw: string): Buffer {
 }
 
 function getKey(): Buffer {
-  let raw = String(process.env['TOKEN_ENCRYPTION_KEY'] || '').trim();
+  const raw = String(process.env['TOKEN_ENCRYPTION_KEY'] || '').trim();
   if (raw.length < 32) {
-    raw = crypto.randomBytes(32).toString('hex');
-    process.env['TOKEN_ENCRYPTION_KEY'] = raw;
+    throw new Error('TOKEN_ENCRYPTION_KEY must be configured with at least 32 characters');
   }
   return deriveKey(raw);
 }
