@@ -23,6 +23,7 @@ const checks = [
   ['schema defaults no longer contain fixed administrator phone numbers', !schema.includes("default('771303316')") && !sqlSchema.includes("DEFAULT '771303316'")],
   ['Supabase OTP schema no longer promotes accounts by a fixed phone number', !supabaseSchema.includes("CASE WHEN v_phone = '967771303316'")],
   ['demo store seed uses an optional environment phone and skips when absent', seed.includes("process.env['DEMO_STORE_OWNER_PHONE']") && seed.includes('Demo store seed skipped')],
+  ['demo store seed never reactivates an existing suspended or emergency-locked store', !/\.update\(stores\)\s*\.set\(\{ status: 'active', emergencyLocked: false/.test(seed) && seed.includes('Never reactivate an existing demo store')],
   ['environment example documents optional demo owner phone', envExample.includes('DEMO_STORE_OWNER_PHONE=')],
 ];
 let failed = 0;
