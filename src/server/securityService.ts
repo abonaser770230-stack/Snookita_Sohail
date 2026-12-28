@@ -223,7 +223,7 @@ export async function logAudit(params: {
 
 export const SETTINGS_KEY_WHATSAPP_CLOUD = 'whatsapp_cloud_api';
 export const SETTINGS_KEY_ADMIN_TEST_OTP = 'super_admin_test_otp';
-export const ADMIN_TEST_OTP_PHONE = '967771303316';
+export const ADMIN_TEST_OTP_PHONE = getConfiguredSuperAdminPhones()[0] || '';
 
 export interface PlatformWhatsAppCloudConfig {
   accessToken: string;
@@ -686,9 +686,12 @@ export async function dispatchWhatsAppAlertToSuperAdmin(params: {
   bodyText: string;
   directUrl: string;
 }> {
-  const recipient = normalizeYemenPhone(getPlatformWhatsappNumber()) || '967771303316';
+  const recipient = getPlatformWhatsappNumber();
   const bodyText = buildAdminWhatsAppRegistrationText(params);
-  const directUrl = buildWhatsAppUrl(getPlatformWhatsappNumber(), bodyText);
+  const directUrl = recipient ? buildWhatsAppUrl(recipient, bodyText) : '';
+  if (!recipient) {
+    return { status: 'failed', hasGateway: false, provider: 'ultramsg', recipient: '', bodyText, directUrl };
+  }
 
   const delivery = await sendWhatsAppViaUltraMsg(recipient, bodyText);
   return {
@@ -820,8 +823,7 @@ export async function processSuperAdminMerchantDecision(params: {
 
 /**
  * Ensures the fixed Super Admin account row exists in DB WITHOUT any hardcoded password.
- * The fixed Super Admin (771303316 / alsbry779@gmail.com / abonaser770230@gmail.com)
- * sets their password on first use when passwordHash is empty.
+ * An existing Super Admin account is retained; a new one requires explicit environment values.
  */
 export async function ensureFixedSuperAdminRecord(): Promise<typeof merchantAccounts.$inferSelect> {
   await ensureCoreTablesExist().catch(() => ensureCoreTablesExist(true));
@@ -883,14 +885,7 @@ export async function getSuperAdminPasswordStatus(): Promise<{ hasPassword: bool
     const [account] = await db
       .select({ passwordHash: merchantAccounts.passwordHash })
       .from(merchantAccounts)
-      .where(
-        or(
-          eq(merchantAccounts.role, 'super_admin'),
-          eq(merchantAccounts.username, 'superadmin'),
-          eq(merchantAccounts.phone, '967771303316'),
-          eq(merchantAccounts.phone, '771303316'),
-        ),
-      )
+      .where(eq(merchantAccounts.role, 'super_admin'))
       .limit(1);
     return { hasPassword: Boolean(account?.passwordHash && account.passwordHash.trim()) };
   } catch (error) {
@@ -1023,7 +1018,7 @@ export async function registerSelfMerchant(params: {
   const contactDisplay = phone || email || username;
   const alertText = `طلب تسجيل جديد من ${contactDisplay} - بانتظار موافقتك`;
 
-  // 1) FIRST: Instant WhatsApp alert to Super Admin (771303316) via UltraMsg with قبول / رفض options
+  // 1) FIRST: Instant WhatsApp alert to the configured Super Admin via UltraMsg with قبول / رفض options
   const waRes = await dispatchWhatsAppAlertToSuperAdmin({
     accountId: created.id,
     merchantContact: contactDisplay,
@@ -1106,7 +1101,7 @@ export async function initiateAccountLogin(params: {
   const upper = raw.toUpperCase();
   const normalizedPhone = normalizeYemenPhone(raw);
 
-  // Check if identifier belongs to any fixed Super Admin (771303316 / alsbry779@gmail.com / abonaser770230@gmail.com)
+  // Check if identifier belongs to any configured Super Admin
   let account: typeof merchantAccounts.$inferSelect | undefined;
   if (isConfiguredSuperAdminIdentifier(raw)) {
     account = await ensureFixedSuperAdminRecord();
@@ -1443,7 +1438,7 @@ async function ensureSuperAdminAlertForPendingMerchant(params: {
     : '';
   const alertText = `طلب تسجيل جديد من ${params.merchantContact}${storePart} - بانتظار موافقتك`;
 
-  // 1) FIRST: Instant WhatsApp alert to 771303316 via UltraMsg with قبول / رفض
+  // 1) FIRST: Instant WhatsApp alert to the configured Super Admin via UltraMsg with قبول / رفض
   const waRes = await dispatchWhatsAppAlertToSuperAdmin({
     accountId: params.accountId,
     merchantContact: params.merchantContact,
