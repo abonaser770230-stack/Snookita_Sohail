@@ -20,7 +20,7 @@ const checks = [
   ['server delegates verification to account-bound OTP service', /verifyMerchantWhatsAppOtp\(/.test(verifyRoute)],
   ['OTP service checks account ID, challenge ID, unused state and expiry', /eq\(twoFactorCodes\.id, Number\(params\.challengeId\)\)/.test(security) && /eq\(twoFactorCodes\.accountId, account\.id\)/.test(security) && /eq\(twoFactorCodes\.consumed, false\)/.test(security) && /gt\(twoFactorCodes\.expiresAt, now\)/.test(security)],
   ['OTP service caps attempts and uses constant-time hash comparison', /lt\(twoFactorCodes\.attempts, 5\)/.test(security) && /crypto\.timingSafeEqual/.test(security)],
-  ['merchant auth checks current database account state', /verifySessionToken\(token\)/.test(auth) && /SELECT id, name, email, username, role, approval_status, is_active, store_id/.test(auth)],
+  ['merchant auth checks current database account state', /verifySessionToken\\(token\\)/.test(auth) && /const accRes = await pool\\.query/.test(auth) && /approvalStatus === 'suspended'/.test(auth) && /roleStr !== 'owner'/.test(auth)],
 ];
 
 let failed = false;
