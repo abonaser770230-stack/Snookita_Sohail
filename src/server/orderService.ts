@@ -528,7 +528,9 @@ export async function updateOrderStatusTransaction(params: {
         return sum + lineProfit;
       }, 0);
       computedProfit = itemsProfit - deliveryFeeNum;
-      paymentStatus = 'paid';
+      // Cash is collected on delivery. Wallet payments must retain their actual
+      // confirmation state; delivery alone is not proof that a transfer arrived.
+      if (order.paymentMethod === 'cash') paymentStatus = 'paid';
 
       const [existingRevenue] = await tx
         .select()
