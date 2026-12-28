@@ -151,7 +151,10 @@ export async function notifyCustomerStatusChange(params: {
   }
 }
 
-export async function escalateUnacceptedOrders(): Promise<number> {
+export async function escalateUnacceptedOrders(storeId?: number): Promise<number> {
+  if (storeId !== undefined && (!Number.isSafeInteger(storeId) || storeId <= 0)) {
+    throw new Error('Invalid storeId for escalation check');
+  }
   const lockClient = await pool.connect();
   let lockAcquired = false;
   try {
@@ -171,6 +174,7 @@ export async function escalateUnacceptedOrders(): Promise<number> {
           eq(orders.status, 'received'),
           eq(orders.escalationSent, false),
           lt(orders.createdAt, fiveMinutesAgo),
+          ...(storeId === undefined ? [] : [eq(orders.storeId, storeId)]),
         ),
       );
 
