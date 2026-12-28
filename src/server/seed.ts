@@ -293,29 +293,31 @@ export async function provisionStoreByType(
         const emoji = String(rawCat.emoji || overrideSector.emoji || '📦').trim() || '📦';
         const imageUrl = String(rawCat.imageUrl || overrideSector.imageUrl || '').trim();
         const rawItems = Array.isArray(rawCat.items) ? rawCat.items : [];
-        const items: ProvisionItem[] = rawItems.map((rawItem) => {
+        const items: ProvisionItem[] = rawItems.reduce<ProvisionItem[]>((acc, rawItem) => {
           if (typeof rawItem === 'string') {
             const itemName = rawItem.trim();
-            return itemName ? {
+            if (itemName) acc.push({
               name: itemName,
               emoji,
               description: `${itemName} — يحدد التاجر السعر لاحقاً`,
               imageUrl,
               templateId: null,
-            } : null;
+            });
+            return acc;
           }
           const item = (rawItem || {}) as Record<string, unknown>;
-          if (item.isActive === false) return null;
+          if (item.isActive === false) return acc;
           const itemName = String(item.name || '').trim();
-          if (!itemName) return null;
-          return {
+          if (!itemName) return acc;
+          acc.push({
             name: itemName,
             emoji: String(item.emoji || emoji).trim() || emoji,
             description: String(item.description || `${itemName} — يحدد التاجر السعر لاحقاً`).trim(),
             imageUrl: String(item.imageUrl || imageUrl || '').trim(),
             templateId: null,
-          };
-        }).filter((item): item is ProvisionItem => Boolean(item));
+          });
+          return acc;
+        }, []);
         provisionCategories.push({ name, emoji, imageUrl, items });
       }
     } else {
