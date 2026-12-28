@@ -3928,10 +3928,35 @@ export function registerRoutes(app: Express): void {
           return;
         }
       }
-            const walletNumbersJson =
-        b.walletNumbersJson && typeof b.walletNumbersJson === 'object'
-          ? (b.walletNumbersJson as Record<string, string>)
-          : undefined;
+      let walletNumbersJson: Record<string, string> | undefined;
+      if (b.walletNumbersJson !== undefined) {
+        if (b.walletNumbersJson === null) {
+          walletNumbersJson = {};
+        } else if (typeof b.walletNumbersJson !== 'object' || Array.isArray(b.walletNumbersJson)) {
+          res.status(400).json({ error: 'أرقام المحافظ يجب أن تكون كائناً صالحاً' });
+          return;
+        } else {
+          const entries = Object.entries(b.walletNumbersJson as Record<string, unknown>);
+          if (entries.length > 20 || entries.some(([key, value]) =>
+            key.trim().length < 2 || key.trim().length > 32 ||
+            typeof value !== 'string' || value.trim().length > 64
+          )) {
+            res.status(400).json({ error: 'بيانات أرقام المحافظ غير صالحة' });
+            return;
+          }
+          walletNumbersJson = Object.fromEntries(entries.map(([key, value]) => [key.trim(), String(value).trim()]));
+        }
+      }
+
+      for (const field of ['deliveryFee', 'minOrder'] as const) {
+        if (b[field] !== undefined) {
+          const value = Number(b[field]);
+          if (!Number.isFinite(value) || value < 0 || value > 1000000000) {
+            res.status(400).json({ error: `الحقل ${field} يجب أن يكون رقماً موجباً صالحاً` });
+            return;
+          }
+        }
+      }
 
       const requestedStoreType =
         b.storeType !== undefined ? String(b.storeType).trim() : undefined;
@@ -3946,6 +3971,10 @@ export function registerRoutes(app: Express): void {
             .where(eq(globalSectors.key, requestedStoreType))
             .limit(1);
           if (customSec) validStoreType = customSec.key;
+          else {
+            res.status(400).json({ error: 'نوع المتجر المحدد غير معروف' });
+            return;
+          }
         }
       }
 
@@ -3988,71 +4017,95 @@ export function registerRoutes(app: Express): void {
           ? b.status
           : undefined;
 
-      const [updated] = await db
-        .update(stores)
-        .set({
-          name: b.name !== undefined ? String(b.name).trim() : undefined,
-          storeType: validStoreType,
-          ownerPhone: normalizedOwnerPhone,
-          status: requestedStatus,
-          description: b.description !== undefined ? String(b.description) : undefined,
-          logoUrl: b.logoUrl !== undefined ? String(b.logoUrl) : undefined,
-          coverUrl: b.coverUrl !== undefined ? String(b.coverUrl) : undefined,
-          phone: b.phone !== undefined ? String(b.phone).trim() : undefined,
-          whatsapp: b.whatsapp !== undefined ? String(b.whatsapp).trim() : undefined,
-          address: b.address !== undefined ? String(b.address).trim() : undefined,
-          locationUrl: b.locationUrl !== undefined ? sanitizeSafeExternalUrl(b.locationUrl) : undefined,
-          deliveryFee: b.deliveryFee !== undefined ? String(Number(b.deliveryFee)) : undefined,
-          minOrder: b.minOrder !== undefined ? String(Number(b.minOrder)) : undefined,
-          deliveryTimeText: b.deliveryTimeText !== undefined ? String(b.deliveryTimeText) : undefined,
-          isOpen: typeof b.isOpen === 'boolean' ? b.isOpen : undefined,
-          botEnabled: typeof b.botEnabled === 'boolean' ? b.botEnabled : undefined,
-          appEnabled: typeof b.appEnabled === 'boolean' ? b.appEnabled : undefined,
-          openingTime: b.openingTime !== undefined ? String(b.openingTime) : undefined,
-          closingTime: b.closingTime !== undefined ? String(b.closingTime) : undefined,
-          walletEnabled: typeof b.walletEnabled === 'boolean' ? b.walletEnabled : undefined,
-          walletType: b.walletType !== undefined ? String(b.walletType) : undefined,
-          walletNumber: b.walletNumber !== undefined ? String(b.walletNumber) : undefined,
-          walletNumbersJson,
-          notifyTelegramChatId:
-            b.notifyTelegramChatId !== undefined ? String(b.notifyTelegramChatId) : undefined,
-          notifyWhatsappPhone:
-            b.notifyWhatsappPhone !== undefined ? String(b.notifyWhatsappPhone) : undefined,
-          notifySmsPhone: b.notifySmsPhone !== undefined ? String(b.notifySmsPhone) : undefined,
-          notifyCallEnabled: typeof b.notifyCallEnabled === 'boolean' ? b.notifyCallEnabled : undefined,
-          testMode: typeof b.testMode === 'boolean' ? b.testMode : undefined,
-        })
-        .where(eq(stores.id, storeId))
-        .returning();
-
-      if (normalizedOwnerPhone && normalizedOwnerPhone !== existingStore.ownerPhone) {
-        await db
-          .update(merchantAccounts)
-          .set({ phone: normalizedOwnerPhone })
-          .where(and(eq(merchantAccounts.storeId, storeId), eq(merchantAccounts.role, 'owner')))
-          .catch(() => {});
+      const normalizedSocialLinks: Array<{ platform: string; url: string; isActive: boolean }> | undefined =
+        Array.isArray(b.socialLinks)
+          ? (() => {
+              const rawLinks = b.socialLinks as Array<Record<string, unknown>>;
+              if (rawLinks.length > 10) throw new Error('لا يمكن حفظ أكثر من 10 روابط تواصل');
+              const allowedPlatforms = new Set(['instagram', 'facebook', 'tiktok', 'website', 'youtube', 'x']);
+              const seenPlatforms = new Set<string>();
+              const parsed: Array<{ platform: string; url: string; isActive: boolean }> = [];
+              for (const link of rawLinks) {
+                const platform = String(link.platform || '').trim().toLowerCase();
+                const rawUrl = String(link.url || '').trim();
+                if (!allowedPlatforms.has(platform) || seenPlatforms.has(platform)) {
+                  throw new Error('منصة التواصل غير مدعومة أو مكررة');
+                }
+                if (link.isActive !== undefined && typeof link.isActive !== 'boolean') {
+                  throw new Error('حالة رابط التواصل يجب أن تكون قيمة منطقية');
+                }
+                seenPlatforms.add(platform);
+                if (!rawUrl) continue;
+                const url = sanitizeSafeExternalUrl(rawUrl);
+                if (!url) throw new Error(`رابط ${platform} غير صالح`);
+                parsed.push({ platform, url, isActive: typeof link.isActive === 'boolean' ? link.isActive : true });
+              }
+              return parsed;
+            })()
+          : undefined;
+      if (b.socialLinks !== undefined && !Array.isArray(b.socialLinks)) {
+        res.status(400).json({ error: 'قائمة روابط التواصل غير صالحة' });
+        return;
       }
 
-      if (Array.isArray(b.socialLinks)) {
-        await db.delete(storeSocialLinks).where(eq(storeSocialLinks.storeId, storeId));
-        const validLinks = (b.socialLinks as Array<{ platform: string; url: string; isActive?: boolean }>)
-          .map((l) => ({
-            platform: String(l.platform || '').trim(),
-            url: sanitizeSafeExternalUrl(l.url),
-            isActive: l.isActive ?? true,
-          }))
-          .filter((l) => l.platform && l.url);
-        if (validLinks.length > 0) {
-          await db.insert(storeSocialLinks).values(
-            validLinks.map((l) => ({
-              storeId,
-              platform: l.platform,
-              url: l.url,
-              isActive: l.isActive,
-            })),
-          );
+      const updated = await db.transaction(async (tx) => {
+        const [updatedStore] = await tx
+          .update(stores)
+          .set({
+            name: b.name !== undefined ? String(b.name).trim() : undefined,
+            storeType: validStoreType,
+            ownerPhone: normalizedOwnerPhone,
+            status: requestedStatus,
+            description: b.description !== undefined ? String(b.description) : undefined,
+            logoUrl: b.logoUrl !== undefined ? String(b.logoUrl) : undefined,
+            coverUrl: b.coverUrl !== undefined ? String(b.coverUrl) : undefined,
+            phone: b.phone !== undefined ? String(b.phone).trim() : undefined,
+            whatsapp: b.whatsapp !== undefined ? String(b.whatsapp).trim() : undefined,
+            address: b.address !== undefined ? String(b.address).trim() : undefined,
+            locationUrl: b.locationUrl !== undefined ? sanitizeSafeExternalUrl(b.locationUrl) : undefined,
+            deliveryFee: b.deliveryFee !== undefined ? String(Number(b.deliveryFee)) : undefined,
+            minOrder: b.minOrder !== undefined ? String(Number(b.minOrder)) : undefined,
+            deliveryTimeText: b.deliveryTimeText !== undefined ? String(b.deliveryTimeText) : undefined,
+            isOpen: typeof b.isOpen === 'boolean' ? b.isOpen : undefined,
+            botEnabled: typeof b.botEnabled === 'boolean' ? b.botEnabled : undefined,
+            appEnabled: typeof b.appEnabled === 'boolean' ? b.appEnabled : undefined,
+            openingTime: b.openingTime !== undefined ? String(b.openingTime) : undefined,
+            closingTime: b.closingTime !== undefined ? String(b.closingTime) : undefined,
+            walletEnabled: typeof b.walletEnabled === 'boolean' ? b.walletEnabled : undefined,
+            walletType: b.walletType !== undefined ? String(b.walletType) : undefined,
+            walletNumber: b.walletNumber !== undefined ? String(b.walletNumber) : undefined,
+            walletNumbersJson,
+            notifyTelegramChatId: b.notifyTelegramChatId !== undefined ? String(b.notifyTelegramChatId) : undefined,
+            notifyWhatsappPhone: b.notifyWhatsappPhone !== undefined ? String(b.notifyWhatsappPhone) : undefined,
+            notifySmsPhone: b.notifySmsPhone !== undefined ? String(b.notifySmsPhone) : undefined,
+            notifyCallEnabled: typeof b.notifyCallEnabled === 'boolean' ? b.notifyCallEnabled : undefined,
+            testMode: typeof b.testMode === 'boolean' ? b.testMode : undefined,
+          })
+          .where(eq(stores.id, storeId))
+          .returning();
+        if (!updatedStore) throw new Error('المتجر غير موجود');
+
+        if (normalizedOwnerPhone && normalizedOwnerPhone !== existingStore.ownerPhone) {
+          const ownerUpdates = await tx.update(merchantAccounts)
+            .set({ phone: normalizedOwnerPhone })
+            .where(and(eq(merchantAccounts.storeId, storeId), eq(merchantAccounts.role, 'owner')))
+            .returning({ id: merchantAccounts.id });
+          if (ownerUpdates.length === 0) throw new Error('تعذر مزامنة رقم هاتف مالك المتجر');
         }
-      }
+
+        if (normalizedSocialLinks !== undefined) {
+          await tx.delete(storeSocialLinks).where(eq(storeSocialLinks.storeId, storeId));
+          if (normalizedSocialLinks.length > 0) {
+            await tx.insert(storeSocialLinks).values(normalizedSocialLinks.map((link) => ({
+              storeId,
+              platform: link.platform,
+              url: link.url,
+              isActive: link.isActive,
+            })));
+          }
+        }
+        return updatedStore;
+      });
 
       const changedFields: string[] = [];
       if (b.name !== undefined && String(b.name).trim() !== existingStore.name) {
@@ -4097,7 +4150,7 @@ export function registerRoutes(app: Express): void {
           ? `تحديث بيانات المتجر: ${changedFields.join('، ')}`
           : `تحديث بيانات المتجر (${updated.name})`;
 
-      const sync = await syncAuditToMerchantWhatsApp({
+      await syncAuditToMerchantWhatsApp({
         storeId,
         actorIdentifier: access.actor,
         actorRole: access.isSuperAdmin ? 'super_admin' : 'owner',
@@ -4105,7 +4158,7 @@ export function registerRoutes(app: Express): void {
         targetType: 'store',
         targetId: updated.storeCode,
         details,
-      });
+      }).catch((auditError) => console.warn('Store settings audit notification warning:', auditError));
 
       await syncStoreToSupabase({
         id: updated.id,
