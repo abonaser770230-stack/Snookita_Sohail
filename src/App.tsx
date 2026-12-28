@@ -429,7 +429,7 @@ const MerchantAdminPortal: React.FC<EntryProps> = ({ onNavigate }) => {
           phone: phoneInput.trim() || undefined,
           challengeId: otpStep?.challengeId ?? null,
           accountId: otpStep?.accountId ?? null,
-          code: otpInput,
+          code: cleanedOtp,
         }),
       });
       const rawText = await res.text();
