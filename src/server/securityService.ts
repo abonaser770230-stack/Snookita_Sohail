@@ -713,143 +713,106 @@ export async function processSuperAdminMerchantDecision(params: {
   action: 'approve' | 'reject' | 'suspend' | 'activate';
   actorIdentifier: string;
 }) {
-  const [target] = await db
-    .select()
-    .from(merchantAccounts)
-    .where(and(eq(merchantAccounts.id, params.accountId), eq(merchantAccounts.role, 'owner')))
-    .limit(1);
-
-  if (!target) {
-    return null;
-  }
-
-  let nextApprovalStatus = target.approvalStatus;
-  let nextIsActive = target.isActive;
-  let auditAction = 'MERCHANT_UPDATED';
-  let smsBody = '';
-
-  if (params.action === 'approve' || params.action === 'activate') {
-    nextApprovalStatus = 'approved';
-    nextIsActive = true;
-    auditAction = params.action === 'approve' ? 'MERCHANT_APPROVED' : 'MERCHANT_ACTIVATED';
-    smsBody = `تمت الموافقة على حسابك كتاجر في Snookita Media. يمكنك الآن الدخول برقم جوالك فقط وكود من 6 أرقام.`;
-  } else if (params.action === 'reject') {
-    nextApprovalStatus = 'rejected';
-    nextIsActive = false;
-    auditAction = 'MERCHANT_REJECTED';
-    smsBody = `نعتذر، لم تتم الموافقة على طلب تسجيل التاجر الخاص بك في Snookita Media.`;
-  } else if (params.action === 'suspend') {
-    nextApprovalStatus = 'suspended';
-    nextIsActive = false;
-    auditAction = 'MERCHANT_SUSPENDED';
-    smsBody = `تم إيقاف حساب التاجر الخاص بك مؤقتاً من قبل الإدارة الرئيسية.`;
-  }
-
-  const normalizedTargetPhone =
-    normalizeYemenPhone(target.phone || '') || normalizeYemenPhone(target.username || '');
-
-  const [updated] = await db
-    .update(merchantAccounts)
-    .set({
-      approvalStatus: nextApprovalStatus,
-      isActive: nextIsActive,
-      ...(normalizedTargetPhone ? { phone: normalizedTargetPhone } : {}),
-    })
-    .where(eq(merchantAccounts.id, params.accountId))
-    .returning();
-
-  // Bind approval strictly to the normalized phone number across any duplicate owner records
-  if (normalizedTargetPhone) {
-    const variants = buildPhoneVariants(normalizedTargetPhone);
-    const matchingOwners = await db
-      .select({ id: merchantAccounts.id, storeId: merchantAccounts.storeId })
+  const decision = await db.transaction(async (tx) => {
+    const [target] = await tx
+      .select()
       .from(merchantAccounts)
-      .where(
-        and(
-          eq(merchantAccounts.role, 'owner'),
-          or(
-            inArray(merchantAccounts.phone, variants),
-            inArray(merchantAccounts.username, variants),
-          ),
-        ),
-      );
-    for (const row of matchingOwners) {
-      if (row.id !== params.accountId) {
-        await db
-          .update(merchantAccounts)
-          .set({
-            approvalStatus: nextApprovalStatus,
-            isActive: nextIsActive,
-            phone: normalizedTargetPhone,
-          })
-          .where(eq(merchantAccounts.id, row.id));
-      }
-      if (row.storeId && row.storeId !== target.storeId) {
-        if (params.action === 'approve' || params.action === 'activate') {
-          await db
-            .update(stores)
-            .set({ status: 'active' })
-            .where(eq(stores.id, row.storeId));
-        } else if (params.action === 'reject' || params.action === 'suspend') {
-          await db
-            .update(stores)
-            .set({ status: 'suspended' })
-            .where(eq(stores.id, row.storeId));
-        }
-      }
-    }
-  }
+      .where(and(eq(merchantAccounts.id, params.accountId), eq(merchantAccounts.role, 'owner')))
+      .for('update')
+      .limit(1);
 
-  // Keep the merchant's linked store status synchronized with Super Admin decision
-  if (target.storeId) {
+    if (!target) return null;
+
+    let nextApprovalStatus = target.approvalStatus;
+    let nextIsActive = target.isActive;
+    let auditAction = 'MERCHANT_UPDATED';
+    let smsBody = '';
+
     if (params.action === 'approve' || params.action === 'activate') {
-      await db
+      nextApprovalStatus = 'approved';
+      nextIsActive = true;
+      auditAction = params.action === 'approve' ? 'MERCHANT_APPROVED' : 'MERCHANT_ACTIVATED';
+      smsBody = 'تمت الموافقة على حسابك كتاجر في Snookita Media. يمكنك الآن الدخول إلى حسابك.';
+    } else if (params.action === 'reject') {
+      nextApprovalStatus = 'rejected';
+      nextIsActive = false;
+      auditAction = 'MERCHANT_REJECTED';
+      smsBody = 'نعتذر، لم تتم الموافقة على طلب تسجيل التاجر الخاص بك في Snookita Media.';
+    } else if (params.action === 'suspend') {
+      nextApprovalStatus = 'suspended';
+      nextIsActive = false;
+      auditAction = 'MERCHANT_SUSPENDED';
+      smsBody = 'تم إيقاف حساب التاجر الخاص بك مؤقتاً من قبل الإدارة الرئيسية.';
+    }
+
+    const normalizedTargetPhone =
+      normalizeYemenPhone(target.phone || '') || normalizeYemenPhone(target.username || '');
+
+    const [updated] = await tx
+      .update(merchantAccounts)
+      .set({
+        approvalStatus: nextApprovalStatus,
+        isActive: nextIsActive,
+        ...(normalizedTargetPhone ? { phone: normalizedTargetPhone } : {}),
+      })
+      .where(eq(merchantAccounts.id, params.accountId))
+      .returning();
+
+    // A decision applies only to the exact account selected by the administrator.
+    // Never propagate approval to other accounts merely because a phone number matches.
+    if (target.storeId) {
+      await tx
         .update(stores)
-        .set({ status: 'active' })
-        .where(eq(stores.id, target.storeId));
-    } else if (params.action === 'reject' || params.action === 'suspend') {
-      await db
-        .update(stores)
-        .set({ status: 'suspended' })
+        .set({
+          status: params.action === 'approve' || params.action === 'activate' ? 'active' : 'suspended',
+        })
         .where(eq(stores.id, target.storeId));
     }
-  }
 
-  // Resolve persistent registration alerts ONLY on accept/reject/suspend
-  if (params.action === 'approve' || params.action === 'reject' || params.action === 'suspend') {
-    await db
-      .update(adminAlerts)
-      .set({
-        isResolved: true,
-        resolvedAction:
-          params.action === 'approve'
-            ? 'approved'
-            : params.action === 'reject'
-              ? 'rejected'
-              : 'suspended',
-        resolvedAt: new Date(),
-      })
-      .where(and(eq(adminAlerts.accountId, params.accountId), eq(adminAlerts.isResolved, false)));
-  }
+    if (params.action === 'approve' || params.action === 'reject' || params.action === 'suspend') {
+      await tx
+        .update(adminAlerts)
+        .set({
+          isResolved: true,
+          resolvedAction:
+            params.action === 'approve'
+              ? 'approved'
+              : params.action === 'reject'
+                ? 'rejected'
+                : 'suspended',
+          resolvedAt: new Date(),
+        })
+        .where(and(eq(adminAlerts.accountId, params.accountId), eq(adminAlerts.isResolved, false)));
+    }
 
-  if (target.phone && smsBody) {
-    const waRes = await sendWhatsAppViaUltraMsg(target.phone, smsBody);
+    return { target, updated, auditAction, smsBody };
+  });
+
+  if (!decision) return null;
+
+  // External notifications happen after the database transaction commits.
+  if (decision.target.phone && decision.smsBody) {
+    const waRes = await sendWhatsAppViaUltraMsg(decision.target.phone, decision.smsBody);
     if (waRes.status !== 'sent') {
-      await dispatchSmsFromServer(target.phone, smsBody, `merchant-status-${params.accountId}-${params.action}`);
+      await dispatchSmsFromServer(
+        decision.target.phone,
+        decision.smsBody,
+        `merchant-status-${params.accountId}-${params.action}`,
+      );
     }
   }
 
   await logAudit({
-    storeId: target.storeId,
+    storeId: decision.target.storeId,
     actorIdentifier: params.actorIdentifier,
     actorRole: 'super_admin',
-    action: auditAction,
+    action: decision.auditAction,
     targetType: 'merchant_account',
-    targetId: target.id,
-    details: `${auditAction} للتاجر ${target.name} (${target.phone || target.email || target.username})`,
+    targetId: decision.target.id,
+    details: `${decision.auditAction} للتاجر ${decision.target.name} (${decision.target.phone || decision.target.email || decision.target.username})`,
   });
 
-  return updated;
+  return decision.updated;
 }
 
 /**
