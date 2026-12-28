@@ -47,21 +47,27 @@ const REQUIRED_MERCHANT_ACCOUNT_COLUMNS: Array<[string, string]> = [
 ];
 
 async function seedFixedSuperAdminRow(p: Pool): Promise<void> {
-  await p.query(`
-    INSERT INTO merchant_accounts (
+  const email = String(process.env['SUPER_ADMIN_EMAILS'] || '').split(',')[0].trim().toLowerCase();
+  const phone = String(process.env['SUPER_ADMIN_PHONES'] || '').split(',')[0].trim();
+  const username = String(process.env['SUPER_ADMIN_USERNAME'] || '').trim();
+  const name = String(process.env['SUPER_ADMIN_NAME'] || '').trim();
+  if (!email || !phone || !username || !name) {
+    console.warn('Super Admin seed skipped: configure SUPER_ADMIN_EMAILS, SUPER_ADMIN_PHONES, SUPER_ADMIN_USERNAME and SUPER_ADMIN_NAME.');
+    return;
+  }
+  await p.query(
+    `INSERT INTO merchant_accounts (
       store_id, role, name, phone, email, username, password_hash,
       approval_status, must_change_password, two_factor_enabled,
       failed_attempts, locked_until, is_active
     )
-    SELECT
-      NULL, 'super_admin', 'Snookita Media', '967771303316',
-      'abonaser770230@gmail.com', 'superadmin', '',
+    SELECT NULL, 'super_admin', $1, $2, $3, $4, '',
       'approved', false, true, 0, NULL, true
     WHERE NOT EXISTS (
-      SELECT 1 FROM merchant_accounts
-      WHERE role = 'super_admin' OR username = 'superadmin' OR phone IN ('967771303316', '771303316')
-    );
-  `);
+      SELECT 1 FROM merchant_accounts WHERE role = 'super_admin'
+    )`,
+    [name, phone, email, username],
+  );
 }
 
 let clientReqIdColReady: boolean | null = null;
