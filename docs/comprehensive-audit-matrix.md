@@ -160,6 +160,10 @@
 - نجح تشغيل GitHub Actions رقم 113 على commit `b551edd5101b2d7e6b6bd00e61488340f0d5869e`، متضمناً تنقل القسم/المجموعة/المنتج وحماية variants العامة واختبارات الكتالوج.
 - تغييرات checkout والكوبونات وإدارة مدخلاتها جاءت بعد هذا التشغيل وتنتظر تأكيد CI منفصل.
 
+### CI — اختبار الكوبونات
+- في تشغيل CI على commit `68e53053fd5897058da7e9eba01c1e7499c7da07` نجحت install وTypeScript وbuild وsyntax وsecurity/identity، كما نجحت اختبارات orders وpayment وtracking وproduct rating.
+- توقف order/payment group عند assertion واحد في اختبار الكوبونات كان يشير إلى `expiry.getTime()` بعد أن أصبح الكود يستخدم `expiryTimestamp`. تم تصحيح assertion؛ يلزم تشغيل CI أحدث قبل اعتبار المجموعة ناجحة.
+
 ## سجل جداول PostgreSQL — 34 جدولاً في Drizzle schema
 
 | # | الجدول | العلاقات/المجال الذي يجب تدقيقه | الحالة |
