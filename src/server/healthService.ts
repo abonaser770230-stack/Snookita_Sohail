@@ -1467,12 +1467,44 @@ export async function runFullSystemHealthChecks(baseUrlForSelfProbe?: string): P
     ),
   );
 
+  // 31. Stable server-side secrets are required for durable sessions and encrypted tokens.
+  checks.push(
+    await runIsolatedCheck(
+      31,
+      'stable_security_secrets',
+      'الأمان',
+      'ثبات مفاتيح الجلسات وتشفير رموز الربط',
+      async () => {
+        const missing: string[] = [];
+        if (String(process.env['SESSION_SECRET'] || '').trim().length < 32) {
+          missing.push('SESSION_SECRET');
+        }
+        if (String(process.env['TOKEN_ENCRYPTION_KEY'] || '').trim().length < 32) {
+          missing.push('TOKEN_ENCRYPTION_KEY');
+        }
+        if (missing.length > 0) {
+          return {
+            ok: false,
+            count: 2 - missing.length,
+            detail: `مفاتيح أمان مطلوبة غير مضبوطة أو أقصر من 32 حرفاً: ${missing.join('، ')}. لم تُعرض أي قيمة سرية.`,
+            rawError: `Missing or weak required environment variables: ${missing.join(', ')}`,
+          };
+        }
+        return {
+          ok: true,
+          count: 2,
+          detail: 'مفتاح توقيع الجلسات ومفتاح تشفير التوكنات مضبوطَان بطول آمن؛ لم تُعرض أي قيمة سرية.',
+        };
+      },
+    ),
+  );
+
   const passCount = checks.filter((c) => c.status === 'pass').length;
   const warningCount = checks.filter((c) => c.status === 'pass' && c.warning).length;
   const failCount = checks.filter((c) => c.status === 'fail').length;
   const notRunCount = checks.filter((c) => c.status === 'not_run').length;
   const issuesCount = failCount + notRunCount;
-  const allHealthy = issuesCount === 0 && checks.length === 30;
+  const allHealthy = issuesCount === 0 && checks.length === 31;
 
   return {
     checkedAt: new Date().toISOString(),
