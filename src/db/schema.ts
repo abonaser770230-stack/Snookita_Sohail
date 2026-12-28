@@ -152,8 +152,8 @@ export const adminAlerts = pgTable('admin_alerts', {
   alertType: text('alert_type').notNull().default('merchant_registration'),
   title: text('title').notNull(),
   body: text('body').notNull(),
-  smsSender: text('sms_sender').notNull().default('771303316'),
-  smsRecipient: text('sms_recipient').notNull().default('771303316'),
+  smsSender: text('sms_sender').notNull().default(''),
+  smsRecipient: text('sms_recipient').notNull().default(''),
   smsStatus: text('sms_status').notNull().default('sent'),
   resolvedAction: text('resolved_action').notNull().default('pending'), // 'pending' | 'approved' | 'rejected'
   isResolved: boolean('is_resolved').notNull().default(false),
