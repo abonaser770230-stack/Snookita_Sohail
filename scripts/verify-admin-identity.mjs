@@ -2,6 +2,10 @@ import fs from 'node:fs';
 
 const routes = fs.readFileSync('src/server/routes.ts', 'utf8');
 const supabase = fs.readFileSync('src/server/supabaseClient.ts', 'utf8');
+const security = fs.readFileSync('src/server/securityService.ts', 'utf8');
+const decisionStart = security.indexOf('export async function processSuperAdminMerchantDecision');
+const decisionEnd = security.indexOf('Ensures the fixed Super Admin account row exists', decisionStart);
+const decision = security.slice(decisionStart, decisionEnd);
 const syncStart = supabase.indexOf('export async function syncMerchantAccountToSupabase');
 const syncEnd = supabase.indexOf('export async function syncStoreToSupabase', syncStart);
 const syncMerchant = supabase.slice(syncStart, syncEnd);
@@ -17,6 +21,10 @@ for (const [label, passed] of [
   ['Supabase merchant mirror refuses phone-based identity merging', syncMerchant.includes("upsertSupabaseTable('merchant_accounts', payload, 'id')") && !syncMerchant.includes('byPhonePayload')],
   ['Supabase users mirror uses stable account ID as conflict key', syncMerchant.includes("    'id',\n  );")],
   ['admin reads never import or resurrect Supabase-only merchant rows', !routes.includes('reconcileSupabaseMerchantsIntoPg')],
+  ['merchant decisions are committed in a database transaction', decision.includes('db.transaction(async (tx)')],
+  ['merchant decisions lock and update the exact account ID only', decision.includes('.for(\'update\')') && decision.includes('eq(merchantAccounts.id, params.accountId)') && !decision.includes('matchingOwners') && !decision.includes('buildPhoneVariants')],
+  ['linked store and admin alerts update in the same transaction', decision.includes('tx.update(stores)') && decision.includes('tx.update(adminAlerts)')],
+  ['external notifications run after transaction completion', decision.indexOf('External notifications happen after the database transaction commits') > decision.indexOf('const decision = await db.transaction')],
 ]) {
   console.log(`${passed ? 'PASS' : 'FAIL'}: ${label}`);
   if (!passed) process.exitCode = 1;
