@@ -5459,9 +5459,31 @@ export function registerRoutes(app: Express): void {
       };
       const code = String(b.code || '').trim().toUpperCase().replace(/\s+/g, '');
       const discountType = b.discountType === 'percent' ? 'percent' : 'fixed';
-      const discountValue = Number(b.discountValue || 0);
-      if (code.length < 2 || discountValue <= 0) {
-        res.status(400).json({ error: 'يرجى كتابة كود صحيح وقيمة خصم أكبر من صفر' });
+      const discountValue = Number(b.discountValue);
+      const minOrder = b.minOrder === undefined ? 0 : Number(b.minOrder);
+      const maxUsage = b.maxUsage === undefined ? 100 : Number(b.maxUsage);
+      const expiresAt = String(b.expiresAt || '2027-12-31').trim();
+      const expiry = /^\d{4}-\d{2}-\d{2}$/.test(expiresAt)
+        ? new Date(`${expiresAt}T23:59:59.999Z`)
+        : new Date(expiresAt);
+      if (!/^[\p{L}\p{N}_-]{2,64}$/u.test(code)) {
+        res.status(400).json({ error: 'كود الخصم يجب أن يكون من حرفين إلى 64 حرفاً دون مسافات أو رموز غير مدعومة' });
+        return;
+      }
+      if (!Number.isFinite(discountValue) || discountValue <= 0 || (discountType === 'percent' && discountValue > 100)) {
+        res.status(400).json({ error: 'قيمة الخصم غير صالحة؛ النسبة يجب ألا تتجاوز 100%' });
+        return;
+      }
+      if (!Number.isFinite(minOrder) || minOrder < 0) {
+        res.status(400).json({ error: 'الحد الأدنى للطلب غير صالح' });
+        return;
+      }
+      if (!Number.isSafeInteger(maxUsage) || maxUsage < 1 || maxUsage > 1000000) {
+        res.status(400).json({ error: 'عدد مرات الاستخدام يجب أن يكون عدداً صحيحاً بين 1 و1,000,000' });
+        return;
+      }
+      if (!Number.isFinite(expiry.getTime()) || expiry.getTime() <= Date.now()) {
+        res.status(400).json({ error: 'تاريخ انتهاء الكوبون غير صالح أو مضى بالفعل' });
         return;
       }
 
@@ -5472,10 +5494,10 @@ export function registerRoutes(app: Express): void {
           code,
           discountType,
           discountValue: String(discountValue),
-          minOrder: String(Math.max(0, Number(b.minOrder || 0))),
-          maxUsage: Math.max(1, Math.floor(Number(b.maxUsage || 100))),
+          minOrder: String(minOrder),
+          maxUsage,
           isActive: true,
-          expiresAt: String(b.expiresAt || '2027-12-31'),
+          expiresAt,
         })
         .returning();
 
