@@ -22,10 +22,10 @@ const checks = [
   ['server delegates verification to account-bound OTP service', /verifyMerchantWhatsAppOtp\(/.test(verifyRoute)],
   ['OTP service checks account ID, challenge ID, unused state and expiry', /eq\(twoFactorCodes\.id, Number\(params\.challengeId\)\)/.test(security) && /eq\(twoFactorCodes\.accountId, account\.id\)/.test(security) && /eq\(twoFactorCodes\.consumed, false\)/.test(security) && /gt\(twoFactorCodes\.expiresAt, now\)/.test(security)],
   ['OTP service caps attempts and uses constant-time hash comparison', /lt\(twoFactorCodes\.attempts, 5\)/.test(security) && /crypto\.timingSafeEqual/.test(security)],
-  ['merchant auth checks current database account state', /verifySessionToken\\(token\\)/.test(auth) && /const accRes = await pool\\.query/.test(auth) && /approvalStatus === 'suspended'/.test(auth) && /roleStr !== 'owner'/.test(auth)],
+  ['merchant auth checks current database account state', auth.includes('verifySessionToken(token)') && auth.includes('const accRes = await pool.query') && auth.includes("approvalStatus === 'suspended'") && auth.includes("roleStr !== 'owner'")],
   ['new store applications are held until phone challenge verification', /status: 'awaiting_phone_verification'/.test(security) && /eq\(storeApplications\.status, 'awaiting_phone_verification'\)/.test(security)],
   ['verified applications are promoted to pending inside OTP consumption transaction', /if \(rows\.length > 0 && account!\.role === 'owner'\)/.test(security) && /set\(\{ status: 'pending' \}\)/.test(security)],
-  ['admin store application list exposes pending applications only', /eq\(storeApplications\.status, 'pending'\)/.test(routes)],
+  ['admin store application list exposes pending and provisioning-failed applications', routes.includes("inArray(storeApplications.status, ['pending', 'provisioning_failed'])")],
 ];
 
 let failed = false;
