@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 
 const routes = fs.readFileSync('src/server/routes.ts', 'utf8');
-const start = routes.indexOf("app.patch(\n    '/api/merchant/store/:storeId/settings'");
+const start = routes.indexOf("app.patch('/api/merchant/store/:storeId/settings'");
 const end = routes.indexOf("app.post(\n    '/api/merchant/store/:storeId/orders/:orderId/status'", start);
 const route = routes.slice(start, end);
 const checks = [
