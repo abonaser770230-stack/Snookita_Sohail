@@ -492,19 +492,61 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
 
   const visibleProducts = useMemo(() => {
     if (!data) return [];
-    return data.products.filter((p) => p.price > 0);
+    const categoryById = new Map(data.categories.map((category) => [category.id, category]));
+    return data.products.filter((product) => {
+      if (product.price <= 0) return false;
+      const category = categoryById.get(product.categoryId);
+      if (!category || category.isActive === false) return false;
+      const level = Number(category.level || 1);
+      if (level === 1) return true; // Keep legacy products visible until they are safely reassigned.
+      if (level !== 2 || !category.parentId) return false;
+      const parent = categoryById.get(Number(category.parentId));
+      return Boolean(parent && Number(parent.level || 1) === 1 && parent.isActive !== false);
+    });
   }, [data]);
 
   const visibleCategories = useMemo(() => {
     if (!data) return [];
-    const catIds = new Set(visibleProducts.map((p) => p.categoryId));
-    return data.categories.filter((c) => catIds.has(c.id));
+    const catIds = new Set(visibleProducts.map((product) => product.categoryId));
+    const categoryById = new Map(data.categories.map((category) => [category.id, category]));
+    return data.categories.filter((category) => {
+      if (Number(category.level || 1) !== 2 || category.isActive === false || !catIds.has(category.id) || !category.parentId) return false;
+      const parent = categoryById.get(Number(category.parentId));
+      return Boolean(parent && Number(parent.level || 1) === 1 && parent.isActive !== false);
+    });
   }, [data, visibleProducts]);
 
+  const visibleSections = useMemo(() => {
+    if (!data) return [];
+    const groupParentIds = new Set(visibleCategories.map((category) => Number(category.parentId)));
+    const legacySectionIds = new Set(visibleProducts
+      .filter((product) => Number(data.categories.find((category) => category.id === product.categoryId)?.level || 1) === 1)
+      .map((product) => product.categoryId));
+    return data.categories.filter((category) =>
+      Number(category.level || 1) === 1 &&
+      category.isActive !== false &&
+      (groupParentIds.has(category.id) || legacySectionIds.has(category.id)),
+    );
+  }, [data, visibleCategories, visibleProducts]);
+
+  const selectedSection = useMemo(
+    () => visibleSections.find((section) => section.id === selectedSectionId) || null,
+    [visibleSections, selectedSectionId],
+  );
+  const sectionGroups = useMemo(
+    () => visibleCategories.filter((category) => Number(category.parentId) === selectedSectionId),
+    [visibleCategories, selectedSectionId],
+  );
+  const legacySectionProductCount = useMemo(
+    () => selectedSectionId === null ? 0 : visibleProducts.filter((product) => product.categoryId === selectedSectionId).length,
+    [visibleProducts, selectedSectionId],
+  );
   const selectedCategory = useMemo(
-    () => visibleCategories.find((c) => c.id === selectedCategoryId) || null,
+    () => visibleCategories.find((category) => category.id === selectedCategoryId) || null,
     [visibleCategories, selectedCategoryId],
   );
+  const selectedCatalogCategory = selectedCategory ||
+    (selectedSection && selectedCategoryId === selectedSection.id ? selectedSection : null);
 
   const sortProducts = (list: StorefrontProduct[]) => {
     const arr = [...list];
