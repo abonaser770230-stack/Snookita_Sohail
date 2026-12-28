@@ -197,6 +197,10 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [checkoutError, setCheckoutError] = useState('');
+  const [couponInput, setCouponInput] = useState('');
+  const [couponError, setCouponError] = useState('');
+  const [couponLoading, setCouponLoading] = useState(false);
+  const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discount: number; subtotal: number } | null>(null);
   const [confirmedOrder, setConfirmedOrder] = useState<{
     orderNumber: string;
     total: number;
@@ -488,7 +492,15 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
     [cart],
   );
   const deliveryFee = data?.store.deliveryFee || 0;
-  const grandTotal = subtotal + deliveryFee;
+  const couponDiscount = appliedCoupon && appliedCoupon.subtotal === subtotal ? appliedCoupon.discount : 0;
+  const grandTotal = Math.max(0, subtotal - couponDiscount + deliveryFee);
+
+  useEffect(() => {
+    if (appliedCoupon && appliedCoupon.subtotal !== subtotal) {
+      setAppliedCoupon(null);
+      setCouponError('تغيرت قيمة السلة؛ أعد التحقق من كود الخصم.');
+    }
+  }, [subtotal, appliedCoupon]);
 
   const visibleProducts = useMemo(() => {
     if (!data) return [];
@@ -680,6 +692,36 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
     }
   };
 
+  const handleApplyCoupon = async () => {
+    if (!data || cart.length === 0 || couponLoading) return;
+    const code = couponInput.trim().toUpperCase();
+    if (!code) {
+      setCouponError('اكتب كود الخصم أولاً');
+      return;
+    }
+    setCouponLoading(true);
+    setCouponError('');
+    try {
+      const res = await fetch(`/api/store/${encodeURIComponent(data.store.storeCode)}/validate-coupon`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, subtotal }),
+      });
+      const json = await res.json().catch(() => ({})) as { valid?: boolean; code?: string; discount?: number; error?: string };
+      if (!res.ok || json.valid !== true || !Number.isFinite(Number(json.discount))) {
+        throw new Error(json.error || 'كود الخصم غير صالح');
+      }
+      setAppliedCoupon({ code: String(json.code || code), discount: Math.max(0, Math.min(subtotal, Number(json.discount))), subtotal });
+      setCouponInput(String(json.code || code));
+      setCouponError('');
+    } catch (error) {
+      setAppliedCoupon(null);
+      setCouponError(error instanceof Error ? error.message : 'تعذر التحقق من كود الخصم');
+    } finally {
+      setCouponLoading(false);
+    }
+  };
+
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!data || cart.length === 0 || submittingRef.current) return;
@@ -716,6 +758,7 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
           walletType: payOption.isWallet ? payOption.label : '',
           paymentReference: payReference,
           paymentReceiptUrl: payReceiptUrl,
+          couponCode: appliedCoupon && appliedCoupon.subtotal === subtotal ? appliedCoupon.code : '',
           clientRequestId: clientRequestIdRef.current,
         }),
       });
@@ -723,6 +766,7 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
       if (!res.ok) throw new Error(json.error || 'تعذر إرسال الطلب');
 
       const orderNumber = json.order?.orderNumber || '';
+      const orderTotal = Number.isFinite(Number(json.order?.total)) ? Number(json.order.total) : grandTotal;
       const itemsText = cart
         .map(
           (c) =>
@@ -736,12 +780,16 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
         `الموقع: ${custAddress}`,
         `الطلبات:\n${itemsText}`,
         `الدفع: ${payOption.label}${payReference ? ` (${payReference})` : ''}`,
-        `الإجمالي: ${formatYER(grandTotal)}`,
+        ...(couponDiscount > 0 && appliedCoupon ? [`كود الخصم: ${appliedCoupon.code}`, `قيمة الخصم: ${formatYER(couponDiscount)}`] : []),
+        `الإجمالي: ${formatYER(orderTotal)}`,
       ].join('\n');
 
-      setConfirmedOrder({ orderNumber, total: grandTotal, waMessage });
+      setConfirmedOrder({ orderNumber, total: orderTotal, waMessage });
       clientRequestIdRef.current = '';
       setCart([]);
+      setAppliedCoupon(null);
+      setCouponInput('');
+      setCouponError('');
       showOrderToast('تم ارسال الطلب');
       try {
         localStorage.setItem('suhail_storefront_sync', String(Date.now()));
@@ -1681,6 +1729,12 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
                       <span className="text-[#54656F]">المجموع الفرعي</span>
                       <span className="font-mono-nums font-bold">{formatYER(subtotal)}</span>
                     </div>
+                    {couponDiscount > 0 && appliedCoupon && (
+                      <div className="flex justify-between text-[#047857]">
+                        <span>خصم الكوبون ({appliedCoupon.code})</span>
+                        <span className="font-mono-nums font-bold">−{formatYER(couponDiscount)}</span>
+                      </div>
+                    )}
                     <div className="flex justify-between">
                       <span className="text-[#54656F]">التوصيل</span>
                       <span className="font-mono-nums font-bold">
@@ -1719,6 +1773,30 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
                       {checkoutError}
                     </div>
                   )}
+
+                  <div className="rounded-xl border border-[#DCE3E8] bg-white p-3 space-y-2">
+                    <label className="block text-xs font-extrabold text-[#075E54]" htmlFor="store-coupon-code">كود الخصم (إن وجد)</label>
+                    <div className="flex gap-2">
+                      <input
+                        id="store-coupon-code"
+                        type="text"
+                        value={couponInput}
+                        onChange={(e) => {
+                          setCouponInput(e.target.value.toUpperCase());
+                          setAppliedCoupon(null);
+                          setCouponError('');
+                        }}
+                        placeholder="أدخل كود الخصم"
+                        maxLength={64}
+                        className="min-w-0 flex-1 px-3 py-2.5 rounded-xl border border-[#D1DCE2] text-sm font-bold text-[#075E54]"
+                      />
+                      <button type="button" onClick={() => void handleApplyCoupon()} disabled={couponLoading || !couponInput.trim()} className="px-4 py-2.5 rounded-xl bg-[#075E54] text-white text-xs font-extrabold disabled:opacity-50">
+                        {couponLoading ? 'جارٍ التحقق...' : appliedCoupon && appliedCoupon.subtotal === subtotal ? 'تم التطبيق' : 'تطبيق'}
+                      </button>
+                    </div>
+                    {couponError && <p className="text-xs font-bold text-red-700">{couponError}</p>}
+                    {appliedCoupon && appliedCoupon.subtotal === subtotal && <p className="text-xs font-bold text-emerald-700">تم تطبيق الخصم: {formatYER(couponDiscount)}</p>}
+                  </div>
 
                   <input
                     type="text"
