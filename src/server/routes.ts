@@ -5989,65 +5989,14 @@ export function registerRoutes(app: Express): void {
             actorIdentifier: actor,
           });
         } catch (decisionErr) {
-          console.warn('processSuperAdminMerchantDecision Drizzle fallback:', formatPgError(decisionErr));
+          console.error('Atomic merchant decision failed:', formatPgError(decisionErr));
+          res.status(503).json({ error: 'تعذر حفظ قرار التاجر بأمان حالياً؛ لم يتم اعتماد التغيير، حاول مرة أخرى بعد مراجعة اتصال قاعدة البيانات' });
+          return;
         }
 
         if (!updated) {
-          // Introspected SQL fallback so missing Drizzle columns never block accepting/rejecting a merchant
-          const owners = await loadOwnersSafe();
-          const target = owners.find((o) => o.id === accountId);
-          if (!target) {
-            res.status(404).json({ error: 'حساب التاجر غير موجود' });
-            return;
-          }
-          const nextApprovalStatus =
-            action === 'approve' || action === 'activate'
-              ? 'approved'
-              : action === 'reject'
-                ? 'rejected'
-                : 'suspended';
-          const nextIsActive = action === 'approve' || action === 'activate';
-          const cols = await getRoutesTableCols('merchant_accounts', false);
-          const sets: string[] = [];
-          const vals: unknown[] = [];
-          if (cols.has('approval_status')) {
-            vals.push(nextApprovalStatus);
-            sets.push(`approval_status = $${vals.length}`);
-          }
-          if (cols.has('is_active')) {
-            vals.push(nextIsActive);
-            sets.push(`is_active = $${vals.length}`);
-          }
-          if (sets.length > 0) {
-            vals.push(accountId);
-            await pool.query(
-              `UPDATE public.merchant_accounts SET ${sets.join(', ')} WHERE id = $${vals.length}`,
-              vals,
-            );
-          }
-          if (target.storeId && (await routesTableExists('stores'))) {
-            const stCols = await getRoutesTableCols('stores', false);
-            if (stCols.has('status')) {
-              const nextStStatus = nextIsActive ? 'active' : 'suspended';
-              await pool.query(`UPDATE public.stores SET status = $1 WHERE id = $2`, [
-                nextStStatus,
-                target.storeId,
-              ]);
-            }
-          }
-          if (await routesTableExists('admin_alerts')) {
-            await pool
-              .query(
-                `UPDATE public.admin_alerts SET is_resolved = true, resolved_action = $1, resolved_at = NOW() WHERE account_id = $2 AND is_resolved = false`,
-                [nextApprovalStatus, accountId],
-              )
-              .catch(() => {});
-          }
-          updated = {
-            ...target,
-            approvalStatus: nextApprovalStatus,
-            isActive: nextIsActive,
-          };
+          res.status(404).json({ error: 'حساب التاجر غير موجود' });
+          return;
         }
 
         if (decisionReason) {
