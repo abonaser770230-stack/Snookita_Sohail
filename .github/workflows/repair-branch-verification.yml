@@ -108,7 +108,7 @@ jobs:
       - name: Upload verified source snapshot
         uses: actions/upload-artifact@v4
         with:
-          name: snookita-repair-source-\${{ github.sha }}
+          name: snookita-repair-source-${{ github.sha }}
           path: |
             snookita-repair-source.zip
             snookita-repair-source.zip.sha256
