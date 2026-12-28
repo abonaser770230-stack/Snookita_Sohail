@@ -50,6 +50,7 @@ jobs:
           npm run test:auth-ip-rate-limits
           npm run test:central-ip-rate-limits
           npm run test:store-settings-atomic
+          npm run test:platform-identity
 
       - name: Order, payment and privacy checks
         run: |
