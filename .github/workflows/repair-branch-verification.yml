@@ -77,5 +77,6 @@ jobs:
           npm run test:schema-foreign-keys
           npm run test:schema-types
           npm run test:store-provisioning
+          npm run test:catalog-hierarchy
           npm run test:store-approval
           npm run test:admin-store-toggle
