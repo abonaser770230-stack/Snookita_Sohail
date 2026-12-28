@@ -8,6 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import { compressImageToWebp } from '../utils/imageCompress.ts';
+import { authFetch } from '../lib/firebase.ts';
 
 interface BotActionButton {
   id: string;
@@ -73,6 +74,7 @@ interface ChatEntry {
 interface BotSimulatorDrawerProps {
   open: boolean;
   storeIdentifier: string;
+  storeId: number;
   storeName: string;
   onClose: () => void;
   onTrackOrder: (orderNumber: string) => void;
@@ -81,6 +83,7 @@ interface BotSimulatorDrawerProps {
 export const BotSimulatorDrawer: React.FC<BotSimulatorDrawerProps> = ({
   open,
   storeIdentifier,
+  storeId,
   storeName,
   onClose,
   onTrackOrder,
@@ -110,12 +113,12 @@ export const BotSimulatorDrawer: React.FC<BotSimulatorDrawerProps> = ({
     }
     setSending(true);
     try {
-      const res = await fetch(`/api/store/${encodeURIComponent(storeIdentifier)}/bot`, {
+      const res = await authFetch(`/api/merchant/store/${storeId}/bot-simulate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           sessionId,
-          channel: 'whatsapp',
+          channel: 'web',
           messageText: text,
           actionId,
         }),
