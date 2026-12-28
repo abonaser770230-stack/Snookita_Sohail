@@ -314,3 +314,53 @@
 - يوجد اختبار parity يضمن تطابق نسختي PostgreSQL وSupabase، واختبار آخر يؤكد أن dbBootstrap لا يشغّل هذه migrations تلقائياً.
 - لم يتم تشغيل هذه الملفات، ولم يتم حذف أي بيانات أو أعمدة أو جداول. يلزم قبل أي تشغيل لاحق إثبات أن الميزات/البيانات غير مطلوبة، وجرد الصفوف المتأثرة، ونسخة احتياطية قابلة للاستعادة واختبار استعادة مستقل، وموافقة صريحة منفصلة.
 
+
+## حالة المراجعة المنطقية لكل جدول — 34/34
+
+> هذا تصنيف تقدم للمراجعة من الكود والمخططات المتاحة، وليس شهادة مطابقة لبيانات قاعدة الإنتاج. «جزئي» يعني أن مسارات رئيسية فُحصت وبقيت تكاملات/سياسات أو اختبار فعلي.
+
+| # | الجدول | الحالة | ما تم فحصه أو إصلاحه | المتبقي |
+|---:|---|---|---|---|
+| 1 | `api_rate_limits` | جزئي | HMAC لمفتاح IP، نافذة زمنية، fail-closed عند تعذر قاعدة البيانات | تغطية rate limit لكل endpoints العامة، وفحص التنظيف/الفهرس الفعلي |
+| 2 | `users` | مفتوح | منع دمج هويتين عند تعارض الهاتف، واستخدام ID كمفتاح mirror | Firebase ما زال مسار هوية؛ Supabase Auth email OTP غير منفذ، وparity مع Supabase غير مكتمل |
+| 3 | `stores` | جزئي | تحديث إعدادات ذري، قفل الطوارئ، منع GET من إنشاء بيانات، إيقاف المتجر دون حذف | تدقيق كل الحقول/قيود tenant، owner identity mapping، واختبار PG حقيقي |
+| 4 | `store_admins` | مفتوح | جرد الأعمدة والعلاقات | تحديد هل الجدول legacy أم مستخدم، وتدقيق صلاحياته وعمليات الكتابة |
+| 5 | `merchant_accounts` | جزئي | قرارات الإدارة في transaction، ربط المتجر والتنبيهات، إيقاف reverse reconcile، منع phone identity merge | ترحيل OTP بالبريد، إزالة بيانات super-admin الثابتة، جرد email المكرر/المفقود |
+| 6 | `two_factor_codes` | جزئي | تخزين hash، expiry، account/challenge binding، attempts، constant-time compare | هذا OTP الحالي مرتبط بالهاتف؛ استبداله بـ Supabase Auth email OTP بعد جرد الحسابات |
+| 7 | `system_settings` | مفتوح | فحص وجود التشفير ومفتاح ثابت | تدقيق كل مفاتيح الإعدادات والتدوير والوصول/التدقيق |
+| 8 | `admin_alerts` | جزئي | تحديث التنبيهات ضمن transaction قرارات التاجر | تدقيق دورة resolve/read والإشعارات الخارجية |
+| 9 | `store_applications` | جزئي | تحقق OTP قبل نقل الطلب إلى pending، وحالة provisioning_failed وإعادة المحاولة | اختبار provisioning جزئي/تكرار/فشل DB فعلي |
+| 10 | `audit_logs` | جزئي | توثيق قرارات الإدارة وتغييرات الطلب/المصروفات والإيقاف | لا توجد آلية append-only/ tamper-evidence أو retention/restore مثبتة |
+| 11 | `backup_logs` | مفتوح | تسجيل حالة النسخ موجود | لا يوجد restore service كامل، ولا أرشيف نهائي مستقل ببصمة واختبار استعادة |
+| 12 | `store_social_links` | جزئي | URL sanitization، whitelist، unique platform، واستبدال ذري مع إعدادات المتجر | اختبار الروابط الفعلية/المتصفحات وتحديد منصات مدعومة نهائياً |
+| 13 | `categories` | جزئي | مستوى 1/2، parent active، المنتجات ترتبط بالمجموعة، soft deactivation، تنقل واجهة الزبون هرمي | لا توجد self-FK معلنة في Drizzle؛ يلزم تدقيق parent/store integrity في PG |
+| 14 | `product_templates` | جزئي | seed لم يعد يحذف القوالب التاريخية | تدقيق التكرار والمفاتيح ونسخ القوالب والقطاعات |
+| 15 | `units` | مفتوح | جرد schema وSET NULL من المنتجات | تدقيق CRUD والتمييز بين وحدات النظام ووحدات التاجر |
+| 16 | `products` | جزئي | إلزام المستوى الثاني الفعال، soft deactivation، حماية المتغيرات العامة | تدقيق كل تحديثات الأسعار/المخزون/الصور والـ tenant isolation |
+| 17 | `attributes` | مفتوح | جرد schema | تدقيق صلاحيات إدارة القاموس العام ومنع التكرار |
+| 18 | `attribute_values` | مفتوح | FK وunique index في المخطط | تدقيق CRUD والتحقق من القيم غير المستخدمة |
+| 19 | `category_attributes` | مفتوح | unique category/attribute وFKs | تدقيق صلاحيات الربط ومنع attribute من قطاع غير مناسب |
+| 20 | `product_variants` | جزئي | endpoint العام يشترط نشاط المنتج والفئة والأب | تدقيق CRUD والـ JSON attribute validation وتزامن الأسعار |
+| 21 | `customers` | جزئي | تطابق الهاتف قبل كشف تتبع الطلب في البوت، وعدم حفظ جلسات الاختبار | totalOrders/totalSpent تُحدّث عند الإنشاء؛ سياسة احتساب المرفوض/المكتمل تحتاج قراراً |
+| 22 | `orders` | جزئي | idempotency داخل transaction، قفل حالة، انتقالات متسلسلة، إثبات wallet، منع تسليم wallet غير المدفوع ورفض paid بلا refund | لا يوجد refund/chargeback workflow؛ سياسة الإحصاءات والكوبونات عند الرفض مفتوحة |
+| 23 | `order_items` | جزئي | snapshot الاسم/السعر/التكلفة والكمية، وSET NULL لمرجع المنتج/المتغير | اختبار restore مالي ومقارنة snapshots مع الطلبات القديمة |
+| 24 | `order_status_history` | جزئي | إدراج التاريخ داخل transaction مع تغيير الحالة | تدقيق عدم وجود update/delete غير مقصود وappend-only على مستوى DB |
+| 25 | `expenses` | جزئي | تحقق الاسم/المبلغ/التاريخ، audit عند الإنشاء، منع الحذف النهائي | لا توجد واجهة مصروفات للتاجر ولا مسار قيد تصحيحي/تسوية |
+| 26 | `revenues` | جزئي | تسجيل الإيراد عند تسليم الطلب، منع تسليم wallet غير المدفوع | لا يوجد نموذج استرداد/عكس إيراد؛ يلزم سياسة محاسبية |
+| 27 | `coupons` | جزئي | إنشاء/تعديل بحدود صارمة، preview، إعادة تحقق داخل transaction، usage atomic، soft deactivation | usage يُستهلك عند إنشاء الطلب ولا يُعاد عند الرفض؛ قرار سياسة عمل |
+| 28 | `reviews` | جزئي | التحقق من رقم هاتف العميل في واجهة التقييم | مراجعة تكرار التقييمات ومعدلات الإرسال ومصدر التقييم |
+| 29 | `notifications` | جزئي | عزل المتجر وسجل الإشعارات | زر «قراءة الكل» وتمييز المقروء في الواجهة غير مكتملين |
+| 30 | `bot_channels` | جزئي | whitelist للقنوات، strict booleans، test-mode gates، فحص Meta response، health readiness | UltraMsg inbound/Meta signature compatibility واختبار credentials الحقيقية |
+| 31 | `bot_flows` | مفتوح | تخزين القوالب وتهيئتها عند provisioning | محرك البوت لا يقرأ التدفقات المحفوظة؛ يلزم ربطها أو توثيق أنها غير مدعومة |
+| 32 | `favorites` | مفتوح | جرد FKs وunique customer/product | تدقيق endpoints وصلاحيات العميل وحدود store/channel |
+| 33 | `global_sectors` | جزئي | جرد القوالب والقطاعات وقراءة القالب أثناء provisioning | تدقيق CRUD وتكرار key والصور والـ JSON validation |
+| 34 | `product_ratings` | جزئي | تحقق هاتف العميل، unique order/product، وعدم الاعتماد على معرف يرسله العميل وحده | تدقيق معدل التقييمات ومراجعة اتساق متوسط التقييم مع الصفوف الفعلية |
+
+### ترتيب إغلاق الجداول المتبقية
+1. الهوية: `users`, `merchant_accounts`, `two_factor_codes`, `store_admins`.
+2. المالية: `orders`, `order_items`, `order_status_history`, `revenues`, `expenses`, `coupons`.
+3. الكتالوج: `categories`, `products`, `product_variants`, `attributes`, `attribute_values`, `category_attributes`, `units`, `product_templates`.
+4. البوت والتواصل: `bot_channels`, `bot_flows`, `notifications`, `store_social_links`.
+5. الإدارة والنسخ: `audit_logs`, `backup_logs`, `admin_alerts`, `system_settings`, `api_rate_limits`.
+6. بقية العملاء والتقييمات والمفضلة والقطاعات: `customers`, `reviews`, `product_ratings`, `favorites`, `global_sectors`.
+
