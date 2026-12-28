@@ -2,6 +2,7 @@ import fs from 'node:fs';
 
 const app = fs.readFileSync('src/App.tsx', 'utf8');
 const routes = fs.readFileSync('src/server/routes.ts', 'utf8');
+const legal = fs.readFileSync('src/pages/LegalPages.tsx', 'utf8');
 const security = fs.readFileSync('src/server/securityService.ts', 'utf8');
 const auth = fs.readFileSync('src/middleware/auth.ts', 'utf8');
 
@@ -26,6 +27,7 @@ const checks = [
   ['new store applications are held until phone challenge verification', /status: 'awaiting_phone_verification'/.test(security) && /eq\(storeApplications\.status, 'awaiting_phone_verification'\)/.test(security)],
   ['verified applications are promoted to pending inside OTP consumption transaction', /if \(rows\.length > 0 && account!\.role === 'owner'\)/.test(security) && /set\(\{ status: 'pending' \}\)/.test(security)],
   ['admin store application list exposes pending and provisioning-failed applications', routes.includes("inArray(storeApplications.status, ['pending', 'provisioning_failed'])")],
+  ['privacy copy does not falsely claim passwords are encrypted or that merchant login is email OTP already', !legal.includes('كلمات المرور مشفرة') && legal.includes('رموز تحقق مؤقتة للهاتف')],
 ];
 
 let failed = false;
