@@ -56,11 +56,14 @@ export async function processMessengerWebhook(storeId: number, body: Record<stri
     : '';
 
   if (token && !channelRow?.testMode) {
-    await fetch(`https://graph.facebook.com/v21.0/me/messages?access_token=${encodeURIComponent(token)}`, {
+    const response = await fetch(`https://graph.facebook.com/v21.0/me/messages?access_token=${encodeURIComponent(token)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(fbPayload),
     });
+    if (!response.ok) {
+      throw new Error(`Messenger Graph API rejected the message (HTTP ${response.status})`);
+    }
   }
 
   return {
