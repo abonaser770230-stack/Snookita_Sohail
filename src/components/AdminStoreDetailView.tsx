@@ -530,7 +530,7 @@ export const AdminStoreDetailView: React.FC<AdminStoreDetailViewProps> = ({
       onDataChanged();
       onBack();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'فشل الاتصال بالخادم أثناء حذف المتجر');
+      setError(err instanceof Error ? err.message : 'فشل الاتصال بالخادم أثناء إيقاف المتجر');
     } finally {
       setBusyItemKey('');
     }
