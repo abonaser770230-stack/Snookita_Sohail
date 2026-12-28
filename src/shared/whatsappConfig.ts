@@ -1,11 +1,8 @@
-export const SERVER_SMS_SENDER = '771303316';
-
-export const SUPER_ADMIN_EMAILS = [
-  'alsbry779@gmail.com',
-  'abonaser770230@gmail.com',
-] as const;
-
-export const SUPER_ADMIN_PHONES = ['771303316', '967771303316'] as const;
+// Platform identity and sender numbers are server-only environment configuration.
+// Keep shared client bundles free of administrator contact details.
+export const SERVER_SMS_SENDER = '';
+export const SUPER_ADMIN_EMAILS = [] as const;
+export const SUPER_ADMIN_PHONES = [] as const;
 
 function toAsciiDigits(raw: string): string {
   const arabic = '٠١٢٣٤٥٦٧٨٩';
