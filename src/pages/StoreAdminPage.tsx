@@ -725,7 +725,7 @@ export const StoreAdminPage: React.FC<StoreAdminPageProps> = ({ onNavigate }) =>
     }
   };
 
-  const handleDeleteProduct = async (productId: number, _name: string) => {
+  const handleDeactivateProduct = async (productId: number, _name: string) => {
     if (!selectedStoreId) return;
     setError('');
     try {
@@ -734,13 +734,13 @@ export const StoreAdminPage: React.FC<StoreAdminPageProps> = ({ onNavigate }) =>
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
       if (res.ok) {
-        showToast(json.message || 'تم الحذف بنجاح');
+        showToast(json.message || 'تم إيقاف الصنف وحفظ بياناته');
         await loadOverview(selectedStoreId, true);
       } else {
-        setError(json.error || `خطأ HTTP ${res.status} أثناء حذف الصنف`);
+        setError(json.error || `خطأ HTTP ${res.status} أثناء إيقاف الصنف`);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'فشل الاتصال بالخادم أثناء حذف الصنف');
+      setError(err instanceof Error ? err.message : 'فشل الاتصال بالخادم أثناء إيقاف الصنف');
     }
   };
 
@@ -1060,12 +1060,12 @@ export const StoreAdminPage: React.FC<StoreAdminPageProps> = ({ onNavigate }) =>
     }
   };
 
-  const handleDeleteCoupon = async (couponId: number) => {
-    if (!selectedStoreId || !window.confirm('هل تريد حذف كود الخصم نهائياً؟')) return;
-    const res = await authFetch(`/api/merchant/store/${selectedStoreId}/coupons/${couponId}`, { method: 'DELETE' });
+  const handleDeactivateCoupon = async (couponId: number) => {
+    if (!selectedStoreId || !window.confirm('سيتم إيقاف كود الخصم مع الاحتفاظ بسجله واستخداماته. هل تريد المتابعة؟')) return;
+    const res = await authFetch(`/api/merchant/store/${selectedStoreId}/coupons/${couponId}`, { method: 'PATCH', body: JSON.stringify({ isActive: false }) });
     const json = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
-    if (!res.ok) { setError(json.error || 'تعذر حذف كود الخصم'); return; }
-    showToast(json.message || 'تم حذف كود الخصم');
+    if (!res.ok) { setError(json.error || 'تعذر إيقاف كود الخصم'); return; }
+    showToast(json.message || 'تم إيقاف كود الخصم مع حفظ سجله');
     await loadOverview(selectedStoreId, true);
   };
 
@@ -2032,7 +2032,7 @@ export const StoreAdminPage: React.FC<StoreAdminPageProps> = ({ onNavigate }) =>
             <div>
               <p className="text-xs font-extrabold">الأقسام</p>
               <p className="text-[11px] font-bold opacity-85 mt-0.5">
-                إدارة أقسام متجرك فقط (تعديل / إيقاف / حذف / إضافة)
+                إدارة أقسام متجرك فقط (تعديل / إيقاف / إضافة)
               </p>
             </div>
             <span className="font-display font-extrabold text-2xl font-mono-nums shrink-0">
@@ -2056,7 +2056,7 @@ export const StoreAdminPage: React.FC<StoreAdminPageProps> = ({ onNavigate }) =>
             <div>
               <p className="text-xs font-extrabold">الأصناف</p>
               <p className="text-[11px] font-bold opacity-80 mt-0.5">
-                إدارة أصناف متجرك فقط (سعر / صورة / إخفاء / حذف)
+                إدارة أصناف متجرك فقط (سعر / صورة / إخفاء / إيقاف)
               </p>
             </div>
             <span className="font-display font-extrabold text-2xl font-mono-nums shrink-0">
@@ -2715,7 +2715,7 @@ export const StoreAdminPage: React.FC<StoreAdminPageProps> = ({ onNavigate }) =>
                                             onClick={() => handleQuickDeleteProduct(prod.id)}
                                             className="px-3 py-2 rounded-xl bg-[#991B1B] text-[#FFFFFF] text-xs font-bold"
                                           >
-                                            {deletingProdId === prod.id ? 'جاري الحذف...' : 'تأكيد الحذف'}
+                                            {deletingProdId === prod.id ? 'جارٍ الإيقاف...' : 'تأكيد الإيقاف'}
                                           </button>
                                           <button
                                             type="button"
@@ -2732,7 +2732,7 @@ export const StoreAdminPage: React.FC<StoreAdminPageProps> = ({ onNavigate }) =>
                                           className="px-3 py-2 rounded-xl bg-[#FFFFFF] hover:bg-[#FEF2F2] border border-[#DCE3E8] text-[#991B1B] text-xs font-bold flex items-center gap-1"
                                         >
                                           <Trash2 className="w-3.5 h-3.5" />
-                                          <span>حذف</span>
+                                          <span>إيقاف</span>
                                         </button>
                                       )}
                                     </div>
@@ -3033,9 +3033,9 @@ export const StoreAdminPage: React.FC<StoreAdminPageProps> = ({ onNavigate }) =>
                       </button>
                       <button
                         type="button"
-                        onClick={() => void handleDeleteCoupon(c.id)}
+                        onClick={() => void handleDeactivateCoupon(c.id)}
                         className="p-1.5 rounded-lg bg-[#FEF2F2] border border-[#DC2626]/30 text-[#991B1B]"
-                        aria-label="حذف كود الخصم"
+                        aria-label="إيقاف كود الخصم"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
