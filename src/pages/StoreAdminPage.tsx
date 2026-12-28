@@ -998,14 +998,14 @@ export const StoreAdminPage: React.FC<StoreAdminPageProps> = ({ onNavigate }) =>
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
       if (!res.ok) {
-        throw new Error(json.error || `خطأ HTTP ${res.status} أثناء حذف الصنف`);
+        throw new Error(json.error || `خطأ HTTP ${res.status} أثناء إيقاف الصنف`);
       }
       setConfirmDeleteProdId(null);
       notifyStorefrontUpdated();
       showToast(json.message || 'تم الحفظ بنجاح');
       await loadOverview(selectedStoreId, true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'فشل الاتصال بالخادم أثناء حذف الصنف');
+      setError(err instanceof Error ? err.message : 'فشل الاتصال بالخادم أثناء إيقاف الصنف');
     } finally {
       setDeletingProdId(null);
     }
