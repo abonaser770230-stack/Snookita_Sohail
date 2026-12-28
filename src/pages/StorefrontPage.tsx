@@ -159,6 +159,7 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
   // Post-delivery rating modal state (once only per delivered order item)
   const [ratingTarget, setRatingTarget] = useState<StorefrontProduct | null>(null);
   const [ratingOrderNo, setRatingOrderNo] = useState('');
+  const [ratingPhone, setRatingPhone] = useState('');
   const [ratingStars, setRatingStars] = useState(5);
   const [ratingComment, setRatingComment] = useState('');
   const [ratingBusy, setRatingBusy] = useState(false);
@@ -529,6 +530,10 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
       setRatingFeedback({ type: 'err', msg: 'اكتب رقم الطلب المسلّم (مثال: WS-1001)' });
       return;
     }
+    if (normalizePhoneDigits(ratingPhone).length < 9) {
+      setRatingFeedback({ type: 'err', msg: 'اكتب رقم الجوال المرتبط بالطلب للتحقق من ملكيته.' });
+      return;
+    }
     setRatingBusy(true);
     setRatingFeedback(null);
     try {
@@ -542,6 +547,7 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
             productId: ratingTarget.id,
             rating: ratingStars,
             comment: ratingComment.trim(),
+            customerPhone: ratingPhone.trim(),
           }),
         },
       );
@@ -552,6 +558,7 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
       }
       setRatingFeedback({ type: 'ok', msg: 'شكراً لتقييمك! تم الحفظ بنجاح' });
       setRatingOrderNo('');
+      setRatingPhone('');
       setRatingComment('');
       void loadStore(true);
     } catch {
@@ -1792,6 +1799,16 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
               onChange={(e) => setRatingOrderNo(e.target.value)}
               placeholder="رقم الطلب المسلّم (مثال: WS-1001)"
               className="w-full px-3.5 py-2.5 rounded-xl bg-[#F0F2F5] border border-[#D1DCE2] text-xs font-mono-nums font-bold text-[#075E54]"
+              required
+            />
+            <input
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              value={ratingPhone}
+              onChange={(e) => setRatingPhone(e.target.value)}
+              placeholder="رقم الجوال المرتبط بالطلب"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#F0F2F5] border border-[#D1DCE2] text-xs text-[#075E54] text-left"
               required
             />
             <input
