@@ -31,4 +31,6 @@ check('test mode stops checkout before creating real orders', botEngine.includes
 check('Telegram order callbacks require the configured private chat and actor', routes.includes('actorId !== allowedChatId') && routes.includes('callbackChatId !== allowedChatId'));
 check('Telegram order callbacks are rejected for inactive or test-mode stores', routes.includes("configured[0]?.testMode !== false") && routes.includes("configured[0]?.status !== 'active'"));
 check('Telegram callbacks are acknowledged and order ids are strictly parsed', routes.includes('answerCallbackQuery') && routes.includes('const match = /^(accept|reject):') && routes.includes('Number.isSafeInteger(ordId)'));
-console.log('Webhook, Telegram authorization and channel test-mode checks: 19/19 passed');
+check('Instagram adapter detects Graph API delivery failures', instagramAdapter.includes('if (!response.ok)') && instagramAdapter.includes('Instagram Graph API rejected the message'));
+check('Messenger adapter detects Graph API delivery failures', messengerAdapter.includes('if (!response.ok)') && messengerAdapter.includes('Messenger Graph API rejected the message'));
+console.log('Webhook, Telegram authorization and channel test-mode checks: 21/21 passed');
