@@ -35,4 +35,4 @@ check('failed provisioning applications remain visible to administrators', route
 check('retry endpoint is restricted to authenticated administrators and failed applications', routes.includes("app.post('/api/admin/store-applications/:applicationId/retry-provisioning', requireAuth, requireAdmin") && routes.includes("application.status !== 'provisioning_failed'"));
 check('retry activates only a suspended emergency-locked store after provisioning', routes.includes("store.status !== 'suspended' || !store.emergencyLocked") && routes.includes("status: 'active', emergencyLocked: false"));
 check('admin UI exposes a retry action for failed provisioning', fs.readFileSync('src/pages/AdminStoresPage.tsx', 'utf8').includes('إعادة محاولة تجهيز المتجر') && fs.readFileSync('src/pages/AdminStoresPage.tsx', 'utf8').includes('provisioning_failed'));
-console.log('Store provisioning safety checks: 18/18 passed');
+console.log('Store provisioning safety checks: 25/25 passed');
