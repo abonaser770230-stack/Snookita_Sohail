@@ -56,7 +56,8 @@
     "test:no-inventory-residue": "node scripts/verify-no-inventory-ui-residue.mjs",
     "test:migration-contracts": "node scripts/verify-destructive-migration-contracts.mjs",
     "test:postgres-migrations": "sh scripts/test-postgres-migrations.sh",
-    "test:migration-parity": "node scripts/verify-migration-parity.mjs"
+    "test:migration-parity": "node scripts/verify-migration-parity.mjs",
+    "test:admin-table-redaction": "node scripts/verify-admin-table-redaction.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
