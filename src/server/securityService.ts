@@ -14,11 +14,14 @@ import { decryptToken, encryptToken } from './crypto.ts';
 import {
   buildWhatsAppUrl,
   INVALID_YEMEN_PHONE_MSG,
-  isSuperAdminIdentifier,
   normalizeYemenPhone,
-  SERVER_SMS_SENDER,
-  SUPER_ADMIN_EMAILS,
 } from '../shared/whatsappConfig.ts';
+import {
+  getConfiguredSuperAdminEmails,
+  getConfiguredSuperAdminPhones,
+  getPlatformWhatsappNumber,
+  isConfiguredSuperAdminIdentifier,
+} from './platformIdentity.ts';
 import { STORE_TYPES } from '../shared/catalogData.ts';
 import { syncMerchantAccountToSupabase } from './supabaseClient.ts';
 import {
@@ -665,7 +668,7 @@ export async function sendWhatsAppMessage(
 }
 
 export async function sendAdminWhatsAppText(text: string): Promise<boolean> {
-  const res = await sendWhatsAppMessage(SERVER_SMS_SENDER, text);
+  const res = await sendWhatsAppMessage(getPlatformWhatsappNumber(), text);
   return res.status === 'sent';
 }
 
@@ -683,9 +686,9 @@ export async function dispatchWhatsAppAlertToSuperAdmin(params: {
   bodyText: string;
   directUrl: string;
 }> {
-  const recipient = normalizeYemenPhone(SERVER_SMS_SENDER) || '967771303316';
+  const recipient = normalizeYemenPhone(getPlatformWhatsappNumber()) || '967771303316';
   const bodyText = buildAdminWhatsAppRegistrationText(params);
-  const directUrl = buildWhatsAppUrl(SERVER_SMS_SENDER, bodyText);
+  const directUrl = buildWhatsAppUrl(getPlatformWhatsappNumber(), bodyText);
 
   const delivery = await sendWhatsAppViaUltraMsg(recipient, bodyText);
   return {
@@ -824,18 +827,9 @@ export async function ensureFixedSuperAdminRecord(): Promise<typeof merchantAcco
   await ensureCoreTablesExist().catch(() => ensureCoreTablesExist(true));
 
   const queryExisting = () =>
-    db
-      .select()
-      .from(merchantAccounts)
-      .where(
-        or(
-          eq(merchantAccounts.role, 'super_admin'),
-          eq(merchantAccounts.username, 'superadmin'),
-          eq(merchantAccounts.phone, '967771303316'),
-          eq(merchantAccounts.phone, '771303316'),
-        ),
-      )
-      .limit(1);
+    db.select().from(merchantAccounts)
+      .where(eq(merchantAccounts.role, 'super_admin'))
+      .limit(2);
 
   let existingList: Array<typeof merchantAccounts.$inferSelect> = [];
   try {
@@ -845,34 +839,35 @@ export async function ensureFixedSuperAdminRecord(): Promise<typeof merchantAcco
     existingList = await queryExisting();
   }
 
-  const existing = existingList[0];
-  if (existing) {
-    if (existing.role !== 'super_admin') {
-      throw new Error('سجل المدير الرئيسي موجود لكن دوره غير صحيح؛ يلزم تدقيق يدوي آمن');
-    }
-    // Never silently reactivate or re-approve the fixed administrator account.
-    return existing;
+  if (existingList.length > 1) {
+    throw new Error('يوجد أكثر من حساب super_admin؛ يلزم تدقيق يدوي قبل المتابعة');
+  }
+  if (existingList[0]) return existingList[0];
+
+  const adminEmail = getConfiguredSuperAdminEmails()[0];
+  const adminPhone = getConfiguredSuperAdminPhones()[0];
+  const adminUsername = String(process.env['SUPER_ADMIN_USERNAME'] || '').trim();
+  const adminName = String(process.env['SUPER_ADMIN_NAME'] || '').trim();
+  if (!adminEmail || !adminPhone || !adminUsername || !adminName) {
+    throw new Error('إعداد المدير الرئيسي يتطلب SUPER_ADMIN_EMAILS وSUPER_ADMIN_PHONES وSUPER_ADMIN_USERNAME وSUPER_ADMIN_NAME');
   }
 
   try {
-    const [created] = await db
-      .insert(merchantAccounts)
-      .values({
-        storeId: null,
-        role: 'super_admin',
-        name: 'Snookita Media',
-        phone: normalizeYemenPhone(SERVER_SMS_SENDER) || '967771303316',
-        email: SUPER_ADMIN_EMAILS[0],
-        username: 'superadmin',
-        passwordHash: '',
-        approvalStatus: 'approved',
-        mustChangePassword: false,
-        twoFactorEnabled: true,
-        failedAttempts: 0,
-        lockedUntil: null,
-        isActive: true,
-      })
-      .returning();
+    const [created] = await db.insert(merchantAccounts).values({
+      storeId: null,
+      role: 'super_admin',
+      name: adminName,
+      phone: adminPhone,
+      email: adminEmail,
+      username: adminUsername,
+      passwordHash: '',
+      approvalStatus: 'approved',
+      mustChangePassword: false,
+      twoFactorEnabled: true,
+      failedAttempts: 0,
+      lockedUntil: null,
+      isActive: true,
+    }).returning();
     return created;
   } catch (err) {
     if (isPgUniqueViolation(err)) {
@@ -921,7 +916,7 @@ export async function setSuperAdminPatternFirstTime(params: {
   }
 
   const raw = params.identifier.trim();
-  if (!isSuperAdminIdentifier(raw)) {
+  if (!isConfiguredSuperAdminIdentifier(raw)) {
     throw new Error('هذا المعرف غير مصرح له كأدمن رئيسي');
   }
   const pass = params.patternPassword.trim();
@@ -971,7 +966,7 @@ export async function registerSelfMerchant(params: {
     throw new Error('يرجى إدخال الاسم، رقم الجوال أو الإيميل، وكلمة سر (6 أحرف على الأقل)');
   }
 
-  if (isSuperAdminIdentifier(contactRaw)) {
+  if (isConfiguredSuperAdminIdentifier(contactRaw)) {
     throw new Error('هذا المعرف محجوز للأدمن الرئيسي — استخدم تسجيل الدخول مباشرة');
   }
 
@@ -1053,7 +1048,7 @@ export async function registerSelfMerchant(params: {
         whatsappButtons: ['قبول', 'رفض'],
       }),
       smsSender: getSmsSenderLabel(),
-      smsRecipient: SERVER_SMS_SENDER,
+      smsRecipient: getPlatformWhatsappNumber(),
       smsStatus: waRes.status === 'sent' ? 'not_needed_whatsapp_sent' : 'pending_backup',
       resolvedAction: 'pending',
       isResolved: false,
@@ -1063,7 +1058,7 @@ export async function registerSelfMerchant(params: {
   // 3) THIRD (BACKUP ONLY): Send SMS only if UltraMsg WhatsApp did not confirm delivery
   let smsStatus = 'not_needed_whatsapp_sent';
   if (waRes.status !== 'sent') {
-    const smsRes = await dispatchSmsFromServer(SERVER_SMS_SENDER, alertText, `admin-alert-${insertedAlert?.id || 'primary'}`);
+    const smsRes = await dispatchSmsFromServer(getPlatformWhatsappNumber(), alertText, `admin-alert-${insertedAlert?.id || 'primary'}`);
     smsStatus = smsRes.status === 'sent' ? 'sent' : smsRes.status === 'failed' ? 'failed' : 'backup_ready';
     if (insertedAlert) {
       await db
@@ -1091,7 +1086,7 @@ export async function registerSelfMerchant(params: {
       whatsapp: {
         provider: 'ultramsg',
         status: waRes.status,
-        recipient: SERVER_SMS_SENDER,
+        recipient: getPlatformWhatsappNumber(),
         options: ['قبول', 'رفض'],
       },
       inApp: 'sent',
@@ -1113,7 +1108,7 @@ export async function initiateAccountLogin(params: {
 
   // Check if identifier belongs to any fixed Super Admin (771303316 / alsbry779@gmail.com / abonaser770230@gmail.com)
   let account: typeof merchantAccounts.$inferSelect | undefined;
-  if (isSuperAdminIdentifier(raw)) {
+  if (isConfiguredSuperAdminIdentifier(raw)) {
     account = await ensureFixedSuperAdminRecord();
   } else {
     const candidates = await db
@@ -1206,7 +1201,7 @@ export async function initiateAccountLogin(params: {
     .set({ failedAttempts: 0, lockedUntil: null })
     .where(eq(merchantAccounts.id, account.id));
 
-  const smsTarget = account.phone || (account.role === 'super_admin' ? SERVER_SMS_SENDER : '');
+  const smsTarget = account.phone || (account.role === 'super_admin' ? getPlatformWhatsappNumber() : '');
   const normalizedTarget = normalizeYemenPhone(smsTarget) || normalizeDigitsOnly(smsTarget);
   const nowMs = Date.now();
   const lastRequestAt = otpCooldownMap.get(normalizedTarget) || 0;
@@ -1477,7 +1472,7 @@ async function ensureSuperAdminAlertForPendingMerchant(params: {
         whatsappButtons: ['قبول', 'رفض'],
       }),
       smsSender: getSmsSenderLabel(),
-      smsRecipient: SERVER_SMS_SENDER,
+      smsRecipient: getPlatformWhatsappNumber(),
       smsStatus: waRes.status === 'sent' ? 'not_needed_whatsapp_sent' : 'pending_backup',
       resolvedAction: 'pending',
       isResolved: false,
@@ -1486,7 +1481,7 @@ async function ensureSuperAdminAlertForPendingMerchant(params: {
 
   // 3) THIRD (BACKUP ONLY): SMS if WhatsApp did not confirm delivery
   if (waRes.status !== 'sent') {
-    const smsRes = await dispatchSmsFromServer(SERVER_SMS_SENDER, alertText, `admin-alert-${insertedAlert?.id || 'secondary'}`);
+    const smsRes = await dispatchSmsFromServer(getPlatformWhatsappNumber(), alertText, `admin-alert-${insertedAlert?.id || 'secondary'}`);
     const smsStatus =
       smsRes.status === 'sent' ? 'sent' : smsRes.status === 'failed' ? 'failed' : 'backup_ready';
     if (insertedAlert) {
@@ -1607,7 +1602,7 @@ export async function requestMerchantWhatsAppOtp(
     await ensureMerchantAccountsTableStandalone();
     await ensureCoreTablesExist().catch(() => {});
     currentStage = 'LOOKUP_ACCOUNT';
-    if (isSuperAdminIdentifier(cleanedRaw) || isSuperAdminIdentifier(normalizedPhone)) {
+    if (isConfiguredSuperAdminIdentifier(cleanedRaw) || isConfiguredSuperAdminIdentifier(normalizedPhone)) {
       account = await ensureFixedSuperAdminRecord();
       isExistingMerchant = true;
     } else {
@@ -1981,7 +1976,7 @@ export async function verifyMerchantWhatsAppOtp(params: {
 
 
   if (!account && normalizedPhone) {
-    if (isSuperAdminIdentifier(normalizedPhone)) {
+    if (isConfiguredSuperAdminIdentifier(normalizedPhone)) {
       account = await ensureFixedSuperAdminRecord();
     } else {
       account = await findExistingAccountByPhone(normalizedPhone);
