@@ -40,6 +40,7 @@ jobs:
       - name: Security and identity checks
         run: |
           npm run test:security
+          npm run test:admin-table-redaction
           npm run test:auth-escalation
           npm run test:auth-ip-rate-limits
           npm run test:central-ip-rate-limits
