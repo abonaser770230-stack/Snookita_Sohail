@@ -170,7 +170,7 @@ const NON_FK_ID_COLUMNS = new Set([
 ]);
 
 const SENSITIVE_KEY_PATTERN =
-  /(password|pass_hash|secret|token|api_key|private_key|otp|code_hash|salt|cipher|encrypted|credential|phone|email|address|username|external.?id|customer.?name|owner.?name|recipient.?name|full.?name|actor.?identifier|chat.?id|webhook.?id|firebase.?uid|waba.?id|page.?id|instagram.?id|ig.?user.?id)/i;
+  /(password|pass_hash|secret|token|api_key|private_key|otp|code_hash|salt|cipher|encrypted|credential|phone|whatsapp|wallet|payment.?reference|payment.?receipt|receipt.?url|bank.?account|iban|card.?number|account.?number|authorization|cookie|email|address|username|external.?id|customer.?name|owner.?name|recipient.?name|full.?name|actor.?identifier|chat.?id|webhook.?id|firebase.?uid|waba.?id|page.?id|instagram.?id|ig.?user.?id)/i;
 
 function quoteIdent(ident: string): string {
   return `"${String(ident).replace(/"/g, '""')}"`;
@@ -369,7 +369,7 @@ export async function runDatabaseTablesReport(): Promise<DatabaseTablesReport> {
         udtName: c.udt_name,
         normalizedType: normalizeColumnType(c.data_type, c.udt_name),
         nullable: c.is_nullable === 'YES',
-        defaultValue: c.column_default,
+        defaultValue: SENSITIVE_KEY_PATTERN.test(c.column_name) ? null : c.column_default,
         isPrimaryKey: pkSet.has(c.column_name),
         foreignKey: fkByTableCol.get(`${tableName}.${c.column_name}`) || null,
       }));
