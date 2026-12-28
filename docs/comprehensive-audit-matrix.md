@@ -134,6 +134,10 @@
 - ما زال healthService لا يعرض جاهزية مفاتيح Meta وUltraMsg وTelegram بحسب القنوات المفعلة؛ هذه فجوة متابعة. يجب أن تكون التحذيرات مشروطة بوجود قناة/ميزة مفعلة حتى لا تعتبر كل خدمة اختيارية فشلاً.
 - فحص الصحة الحالي لا يثبت تطابق كل جداول PostgreSQL مع Supabase ولا يغني عن اختبارات التكامل.
 
+### CI — نتيجة تشغيل كامل
+- نجح تشغيل GitHub Actions رقم 82 على commit `9e5918e80bd720d5833c10446182bdb706938adf` في كل المراحل: install، TypeScript، production build، syntax، security/identity، orders/payments/privacy، bot/webhooks/exports، schema/provisioning.
+- تم بعد ذلك تعديل فحص Supabase الصحي إلى جدول `merchant_accounts` وإضافة اختبار جديد؛ لا يُنسب نجاح التشغيل السابق إلى هذا التعديل اللاحق حتى يمر CI على commit أحدث.
+
 ## سجل جداول PostgreSQL — 34 جدولاً في Drizzle schema
 
 | # | الجدول | العلاقات/المجال الذي يجب تدقيقه | الحالة |
