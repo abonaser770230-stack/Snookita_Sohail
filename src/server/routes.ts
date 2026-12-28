@@ -4777,21 +4777,25 @@ export function registerRoutes(app: Express): void {
           return;
         }
 
-        // Delete the selected category. Product/order-item snapshots remain readable:
-        // order_items.product_id uses ON DELETE SET NULL and stores productName/priceAtPurchase.
+        // Preserve catalog history: deactivate the selected category and its child groups only.
         await db.transaction(async (tx) => {
-          await tx.delete(categories).where(and(eq(categories.storeId, storeId), or(eq(categories.id, categoryId), eq(categories.parentId, categoryId))));
+          await tx.update(categories).set({ isActive: false })
+            .where(and(eq(categories.storeId, storeId), eq(categories.id, categoryId)));
+          if (Number(existing.level || 1) === 1) {
+            await tx.update(categories).set({ isActive: false })
+              .where(and(eq(categories.storeId, storeId), eq(categories.parentId, categoryId)));
+          }
         });
         await syncAuditToMerchantWhatsApp({
           storeId,
           actorIdentifier: access.actor,
           actorRole: access.isSuperAdmin ? 'super_admin' : 'owner',
-          action: 'CATEGORY_DELETED',
+          action: 'CATEGORY_DEACTIVATED',
           targetType: 'category',
           targetId: categoryId,
-          details: `حذف القسم: ${existing.name}`,
-        });
-        res.json({ ok: true, message: 'تم حذف القسم والبيانات التابعة له' });
+          details: `إيقاف القسم مع الاحتفاظ بالبيانات: ${existing.name}`,
+        }).catch(() => {});
+        res.json({ ok: true, message: 'تم إيقاف القسم ومجموعاته مع الاحتفاظ بالأصناف والطلبات السابقة' });
       } catch (error) {
         console.error('Delete category error:', error);
         res.status(500).json({ error: 'تعذر الحذف حالياً' });
@@ -4823,9 +4827,10 @@ export function registerRoutes(app: Express): void {
             res.status(403).json({ error: 'استبدال كتالوج المتجر متاح للمالك فقط' });
             return;
           }
-          // Delete and reseed atomically. Historical order item snapshots remain readable.
+          // Replace the active catalog without deleting historical categories or products.
           stats = await db.transaction(async (tx) => {
-            await tx.delete(categories).where(eq(categories.storeId, storeId));
+            await tx.update(categories).set({ isActive: false }).where(eq(categories.storeId, storeId));
+            await tx.update(products).set({ isActive: false }).where(eq(products.storeId, storeId));
             return applySectorTemplate3Level(storeId, sectorKey, tx);
           });
         } else {
@@ -5293,19 +5298,24 @@ export function registerRoutes(app: Express): void {
           return;
         }
 
-        await db.transaction(async (tx) => {
-          await tx.delete(products).where(and(eq(products.id, productId), eq(products.storeId, storeId)));
-        });
+        const [deactivated] = await db.update(products)
+          .set({ isActive: false })
+          .where(and(eq(products.id, productId), eq(products.storeId, storeId)))
+          .returning({ id: products.id, name: products.name });
+        if (!deactivated) {
+          res.status(404).json({ error: 'الصنف غير موجود في متجرك' });
+          return;
+        }
         await syncAuditToMerchantWhatsApp({
           storeId,
           actorIdentifier: access.actor,
           actorRole: access.isSuperAdmin ? 'super_admin' : 'owner',
-          action: 'PRODUCT_DELETED',
+          action: 'PRODUCT_DEACTIVATED',
           targetType: 'product',
           targetId: productId,
-          details: `حذف الصنف رقم ${productId}`,
-        });
-        res.json({ ok: true, message: 'تم حذف الصنف والبيانات التابعة له مع الاحتفاظ بتفاصيله داخل الطلبات السابقة' });
+          details: `إيقاف الصنف مع الاحتفاظ ببياناته: ${deactivated.name}`,
+        }).catch(() => {});
+        res.json({ ok: true, message: 'تم إيقاف الصنف مع الاحتفاظ ببياناته ومتغيراته وتفاصيل الطلبات السابقة' });
       } catch (error) {
         console.error('Delete product error:', error);
         res.status(500).json({ error: formatPgSaveError(error, 'خطأ في حذف الصنف') });
@@ -5412,29 +5422,37 @@ export function registerRoutes(app: Express): void {
     async (req: AuthRequest, res: Response) => {
       try {
         const storeId = Number(req.params.storeId);
+        const expenseId = Number(req.params.expenseId);
         const access = await ensureMerchantStoreAccess(req, storeId);
         if (!access.allowed) {
           res.status(403).json({ error: 'غير مصرح 🚫' });
           return;
         }
-                const expenseId = Number(req.params.expenseId);
-        const [deleted] = await db.delete(expenses)
+        if (!Number.isSafeInteger(expenseId) || expenseId <= 0) {
+          res.status(400).json({ error: 'معرّف المصروف غير صالح' });
+          return;
+        }
+        const [existingExpense] = await db.select({ id: expenses.id, title: expenses.title })
+          .from(expenses)
           .where(and(eq(expenses.id, expenseId), eq(expenses.storeId, storeId)))
-          .returning({ id: expenses.id, title: expenses.title });
-        if (!deleted) {
+          .limit(1);
+        if (!existingExpense) {
           res.status(404).json({ error: 'المصروف غير موجود في هذا المتجر' });
           return;
         }
-        await syncAuditToMerchantWhatsApp({
-          storeId, actorIdentifier: access.actor,
+        await logAudit({
+          storeId,
+          actorIdentifier: access.actor,
           actorRole: access.isSuperAdmin ? 'super_admin' : 'owner',
-          action: 'EXPENSE_DELETED', targetType: 'expense', targetId: deleted.id,
-          details: `حذف المصروف: ${deleted.title}`,
-        });
-        res.json({ ok: true, message: 'تم حذف المصروف' });
+          action: 'EXPENSE_DELETE_BLOCKED',
+          targetType: 'expense',
+          targetId: String(expenseId),
+          details: `تم رفض حذف سجل المصروف للحفاظ على التاريخ المالي: ${existingExpense.title}`,
+        }).catch(() => {});
+        res.status(409).json({ error: 'لا يمكن حذف السجلات المالية؛ حفاظاً على سجل التدقيق. صحح السجل بقيد مقابل بعد اعتماد آلية التسوية.' });
       } catch (error) {
-        console.error('Delete expense error:', error);
-        res.status(500).json({ error: formatPgSaveError(error, 'تعذر حذف المصروف') });
+        console.error('Expense delete guard error:', error);
+        res.status(500).json({ error: formatPgSaveError(error, 'تعذر التحقق من المصروف') });
       }
     },
   );
@@ -5606,20 +5624,21 @@ export function registerRoutes(app: Express): void {
           return;
         }
                 const couponId = Number(req.params.couponId);
-        const [deleted] = await db.delete(coupons)
+        const [deactivated] = await db.update(coupons)
+          .set({ isActive: false })
           .where(and(eq(coupons.id, couponId), eq(coupons.storeId, storeId)))
           .returning({ id: coupons.id, code: coupons.code });
-        if (!deleted) {
+        if (!deactivated) {
           res.status(404).json({ error: 'كود الخصم غير موجود في هذا المتجر' });
           return;
         }
         await syncAuditToMerchantWhatsApp({
           storeId, actorIdentifier: access.actor,
           actorRole: access.isSuperAdmin ? 'super_admin' : 'owner',
-          action: 'COUPON_DELETED', targetType: 'coupon', targetId: deleted.id,
-          details: `حذف كود الخصم: ${deleted.code}`,
-        });
-        res.json({ ok: true, message: 'تم حذف كود الخصم' });
+          action: 'COUPON_DEACTIVATED', targetType: 'coupon', targetId: deactivated.id,
+          details: `إيقاف كود الخصم مع الاحتفاظ بسجله: ${deactivated.code}`,
+        }).catch(() => {});
+        res.json({ ok: true, message: 'تم إيقاف كود الخصم مع الاحتفاظ بسجله' });
       } catch (error) {
         console.error('Delete coupon error:', error);
         res.status(500).json({ error: formatPgSaveError(error, 'تعذر حذف كود الخصم') });
@@ -6723,34 +6742,38 @@ export function registerRoutes(app: Express): void {
         res.status(404).json({ error: 'المتجر غير موجود' });
         return;
       }
-      // Explicit platform-admin deletion follows declared FK cascades for this store.
-      const linkedMerchantAccounts = await db
-        .select({ id: merchantAccounts.id })
-        .from(merchantAccounts)
-        .where(eq(merchantAccounts.storeId, storeId));
-      await db.transaction(async (tx) => {
-        await tx.delete(stores).where(eq(stores.id, storeId));
-      });
-      const mirrorDeletes = await Promise.all([
-        deleteSupabaseById('stores', storeId),
-        ...linkedMerchantAccounts.flatMap((account) => [
-          deleteSupabaseById('merchant_accounts', account.id),
-          deleteSupabaseById('users', account.id),
-        ]),
-      ]);
-      const mirrorWarnings = mirrorDeletes.filter((mirror) => !mirror.ok).map((mirror) => mirror.error || `تعذر حذف ${mirror.table}`);
-      for (const warning of mirrorWarnings) console.warn('Deleted store mirror warning:', warning);
+      const [suspendedStore] = await db.update(stores)
+        .set({ status: 'suspended', emergencyLocked: true })
+        .where(eq(stores.id, storeId))
+        .returning();
+      if (!suspendedStore) {
+        res.status(409).json({ error: 'تعذر إيقاف المتجر؛ لم يتم تغيير البيانات' });
+        return;
+      }
+      await syncStoreToSupabase({
+        id: suspendedStore.id,
+        ownerAccountId: store.ownerAccountId,
+        storeCode: suspendedStore.storeCode,
+        storeType: suspendedStore.storeType,
+        name: suspendedStore.name,
+        whatsapp: suspendedStore.whatsapp,
+        emergencyLocked: suspendedStore.emergencyLocked,
+        status: suspendedStore.status,
+        createdAt: suspendedStore.createdAt,
+      }).catch((mirrorError) => console.warn('Suspended store mirror sync warning:', mirrorError));
       await logAudit({
-        storeId: null,
+        storeId: suspendedStore.id,
         actorIdentifier: req.merchantSession?.username || req.dbUser?.email || 'super_admin',
         actorRole: 'super_admin',
-        action: 'STORE_DELETED', targetType: 'store', targetId: store.storeCode,
-        details: `حذف المتجر نهائياً: ${store.name} (${store.storeCode})`,
+        action: 'STORE_SUSPENDED_WITH_DATA_PRESERVED',
+        targetType: 'store',
+        targetId: suspendedStore.storeCode,
+        details: `إيقاف المتجر مع الاحتفاظ بجميع البيانات: ${suspendedStore.name} (${suspendedStore.storeCode})`,
       });
-      res.json({ ok: true, message: 'تم حذف المتجر وجميع البيانات المرتبطة به وفق علاقات قاعدة البيانات', mirrorWarnings });
+      res.json({ ok: true, archived: true, message: 'تم إيقاف المتجر ومنع استقبال طلبات جديدة مع الاحتفاظ بجميع البيانات والسجلات' });
     } catch (error) {
-      console.error('Admin delete store error:', error);
-      res.status(500).json({ error: formatPgSaveError(error, 'تعذر حذف المتجر') });
+      console.error('Admin store suspension error:', error);
+      res.status(500).json({ error: formatPgSaveError(error, 'تعذر إيقاف المتجر') });
     }
   });
 
