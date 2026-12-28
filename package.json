@@ -27,6 +27,7 @@
     "test:product-rating-transaction": "node scripts/verify-product-rating-transaction.mjs",
     "test:tracking-privacy": "node scripts/verify-order-tracking-privacy.mjs",
     "test:bot-simulator": "node scripts/verify-bot-simulator-safety.mjs",
+    "test:runtime-security-pwa": "node scripts/verify-runtime-security-pwa.mjs",
     "test:image-upload-signatures": "node scripts/verify-image-upload-signatures.mjs",
     "test:order-input-boundaries": "node scripts/verify-order-input-boundaries.mjs",
     "test:webhook-signatures": "node scripts/verify-webhook-signatures.mjs",
