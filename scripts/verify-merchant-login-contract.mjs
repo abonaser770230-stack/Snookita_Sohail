@@ -1,0 +1,31 @@
+import fs from 'node:fs';
+
+const app = fs.readFileSync('src/App.tsx', 'utf8');
+const routes = fs.readFileSync('src/server/routes.ts', 'utf8');
+const security = fs.readFileSync('src/server/securityService.ts', 'utf8');
+const auth = fs.readFileSync('src/middleware/auth.ts', 'utf8');
+
+const verifyHandlerStart = app.indexOf('const handleVerifyWhatsappOtp');
+const verifyHandlerEnd = app.indexOf('const handleCreateOwnStore', verifyHandlerStart);
+const verifyHandler = app.slice(verifyHandlerStart, verifyHandlerEnd);
+const verifyRouteStart = routes.indexOf("app.post('/api/auth/verify-otp'");
+const verifyRouteEnd = routes.indexOf("app.post('/api/auth/register-merchant'", verifyRouteStart);
+const verifyRoute = routes.slice(verifyRouteStart, verifyRouteEnd);
+const checks = [
+  ['client normalizes Arabic and Persian OTP digits before submit', /replace\(\/\[٠-٩\]\/g/.test(verifyHandler) && /replace\(\/\[۰-۹\]\/g/.test(verifyHandler)],
+  ['client requires exactly six normalized digits', /cleanedOtp\.length !== 6/.test(verifyHandler)],
+  ['client submits normalized digits, not raw input', /code:\s*cleanedOtp/.test(verifyHandler)],
+  ['server rate-limits OTP verification requests', /enforceIpRateLimit\(req, res, 'auth-verify'/.test(verifyRoute)],
+  ['server requires a challenge and code', /challengeId\?: number/.test(verifyRoute) && /!b\.code\?\.trim\(\)/.test(verifyRoute)],
+  ['server delegates verification to account-bound OTP service', /verifyMerchantWhatsAppOtp\(/.test(verifyRoute)],
+  ['OTP service checks account ID, challenge ID, unused state and expiry', /eq\(twoFactorCodes\.id, Number\(params\.challengeId\)\)/.test(security) && /eq\(twoFactorCodes\.accountId, account\.id\)/.test(security) && /eq\(twoFactorCodes\.consumed, false\)/.test(security) && /gt\(twoFactorCodes\.expiresAt, now\)/.test(security)],
+  ['OTP service caps attempts and uses constant-time hash comparison', /lt\(twoFactorCodes\.attempts, 5\)/.test(security) && /crypto\.timingSafeEqual/.test(security)],
+  ['merchant auth checks current database account state', /verifySessionToken\(token\)/.test(auth) && /SELECT id, name, email, username, role, approval_status, is_active, store_id/.test(auth)],
+];
+
+let failed = false;
+for (const [label, passed] of checks) {
+  console.log(`${passed ? 'PASS' : 'FAIL'}: ${label}`);
+  if (!passed) failed = true;
+}
+if (failed) process.exitCode = 1;
