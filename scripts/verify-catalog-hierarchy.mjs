@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 const routes = fs.readFileSync('src/server/routes.ts', 'utf8');
 const merchantUi = fs.readFileSync('src/pages/StoreAdminPage.tsx', 'utf8');
+const storefront = fs.readFileSync('src/pages/StorefrontPage.tsx', 'utf8');
 
 const createStart = routes.indexOf("app.post('/api/merchant/store/:storeId/products'");
 const createEnd = routes.indexOf("app.patch(\n    '/api/merchant/store/:storeId/products/:productId'", createStart);
@@ -20,6 +21,11 @@ const checks = [
   ['merchant quick-add only lists active level-2 groups', /const activeProductGroups = allCategories\.filter/.test(merchantUi) && /Number\(category\.level \|\| 1\) === 2/.test(merchantUi)],
   ['merchant quick-add creates a group under a selected section', /parentId: quickCatParentId \? Number\(quickCatParentId\) : null/.test(merchantUi) && /مجموعة داخل:/.test(merchantUi)],
   ['merchant quick-add refuses to add products without a valid group', /activeProductGroups\.length === 0/.test(merchantUi) && /activeProductGroups\.some/.test(merchantUi)],
+  ['storefront main screen lists level-1 sections', /const visibleSections = useMemo/.test(storefront) && /Number\(category\.level \|\| 1\) === 1/.test(storefront)],
+  ['storefront section screen lists only its child product groups', /viewStep === 'section' && selectedSection/.test(storefront) && /visibleCategories\.filter\(\(category\) => Number\(category\.parentId\) === selectedSectionId\)/.test(storefront)],
+  ['storefront group selection opens the product list', /navigateStep\('category', group\.id, selectedSection\.id\)/.test(storefront)],
+  ['legacy products directly attached to sections remain visible without automatic reassignment', /legacySectionProductCount/.test(storefront) && /عرض الأصناف القديمة/.test(storefront)],
+  ['storefront back navigation restores both selected section and group', /categoryId: selectedCategoryId, sectionId: selectedSectionId/.test(storefront) && /setSelectedSectionId\(prev\.sectionId\)/.test(storefront)],
 ];
 let failed = 0;
 for (const [name, passed] of checks) {
