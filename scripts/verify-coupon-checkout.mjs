@@ -6,6 +6,12 @@ const storefront = fs.readFileSync('src/pages/StorefrontPage.tsx', 'utf8');
 const validateStart = routes.indexOf("app.post('/api/store/:identifier/validate-coupon'");
 const validateEnd = routes.indexOf("app.post('/api/store/:identifier/upload-receipt'", validateStart);
 const validateRoute = routes.slice(validateStart, validateEnd);
+const createCouponStart = routes.indexOf("app.post('/api/merchant/store/:storeId/coupons'");
+const createCouponEnd = routes.indexOf("app.patch(\n    '/api/merchant/store/:storeId/coupons/:couponId'", createCouponStart);
+const createCouponRoute = routes.slice(createCouponStart, createCouponEnd);
+const patchCouponStart = createCouponEnd;
+const patchCouponEnd = routes.indexOf("app.delete(\n    '/api/merchant/store/:storeId/coupons/:couponId'", patchCouponStart);
+const patchCouponRoute = routes.slice(patchCouponStart, patchCouponEnd);
 const orderStart = orders.indexOf('if (input.couponCode?.trim())');
 const orderEnd = orders.indexOf('const deliveryFeeNum', orderStart);
 const orderCoupon = orders.slice(orderStart, orderEnd);
@@ -20,6 +26,10 @@ const checks = [
   ['storefront displays discount in the cart total', storefront.includes('خصم الكوبون') && /subtotal - couponDiscount \+ deliveryFee/.test(storefront)],
   ['storefront invalidates preview when cart subtotal changes', storefront.includes('appliedCoupon.subtotal !== subtotal') && storefront.includes('أعد التحقق من كود الخصم')],
   ['storefront uses the server-returned total after order creation', storefront.includes('Number(json.order.total)') && storefront.includes('total: orderTotal')],
+  ['coupon creation rejects non-finite values and percentages above 100', createCouponRoute.includes('Number.isFinite(discountValue)') && createCouponRoute.includes("discountType === 'percent' && discountValue > 100")],
+  ['coupon creation validates minimum order, maximum uses and expiry', createCouponRoute.includes('Number.isFinite(minOrder)') && createCouponRoute.includes('Number.isSafeInteger(maxUsage)') && createCouponRoute.includes('expiry.getTime() <= Date.now()')],
+  ['coupon updates reject non-boolean activation and invalid discount values', patchCouponRoute.includes("typeof b.isActive !== 'boolean'") && patchCouponRoute.includes('Number.isFinite(value)') && patchCouponRoute.includes("existingCoupon.discountType === 'percent' && value > 100")],
+  ['coupon update refuses an empty or missing update', patchCouponRoute.includes('لا توجد تغييرات صالحة لحفظها') && patchCouponRoute.includes('كود الخصم غير موجود في هذا المتجر')],
 ];
 let failed = 0;
 for (const [name, passed] of checks) {
