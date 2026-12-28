@@ -11,6 +11,7 @@ export default defineConfig(() => {
       react(),
       tailwindcss(),
       VitePWA({
+        filename: 'snookita-sw.js',
         registerType: 'autoUpdate',
         includeAssets: ['icon.svg', 'apple-touch-icon.png'],
         manifest: {
@@ -46,6 +47,8 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          cleanupOutdatedCaches: true,
+          navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -63,15 +66,6 @@ export default defineConfig(() => {
                 cacheName: 'gstatic-fonts-cache',
                 expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 365 },
                 cacheableResponse: { statuses: [0, 200] },
-              },
-            },
-            {
-              urlPattern: /^\/api\/store\/.*/i,
-              handler: 'NetworkFirst',
-              options: {
-                cacheName: 'snookita-store-api-cache',
-                networkTimeoutSeconds: 4,
-                expiration: { maxEntries: 20, maxAgeSeconds: 60 * 30 },
               },
             },
           ],
