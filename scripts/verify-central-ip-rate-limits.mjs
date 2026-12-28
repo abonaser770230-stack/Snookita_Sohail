@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 
 const routes = fs.readFileSync('src/server/routes.ts', 'utf8');
+const security = fs.readFileSync('src/server/securityService.ts', 'utf8');
 const schema = fs.readFileSync('src/db/schema.ts', 'utf8');
 const bootstrap = fs.readFileSync('src/server/dbBootstrap.ts', 'utf8');
 const sql = fs.readFileSync('schema.sql', 'utf8');
@@ -10,7 +11,7 @@ const check = (name, condition) => checks.push({ name, condition: Boolean(condit
 
 check('rate limiter is asynchronous and backed by PostgreSQL', /async function enforceIpRateLimit[\s\S]*?pool\.query/.test(routes));
 check('IP identity is HMAC-hashed and never stored raw', /createHmac\('sha256', sessionSecret\)[\s\S]*?api-rate-limit:v1:/.test(routes));
-check('missing or weak session secret fails closed', /sessionSecret\.length < 32[\s\S]*?RATE_LIMIT_NOT_CONFIGURED/.test(routes));
+check('missing or weak session secret fails closed', /function getSessionSecret\(\)[\s\S]*?secret\.length < 32[\s\S]*?throw new Error/.test(security) && /Central IP rate-limit check failed[\s\S]*?RATE_LIMIT_UNAVAILABLE/.test(routes));
 check('database failure fails closed with 503', /Central IP rate-limit check failed[\s\S]*?RATE_LIMIT_UNAVAILABLE/.test(routes));
 check('atomic upsert prevents concurrent counter bypass', /ON CONFLICT \(bucket, key_hash\) DO UPDATE SET[\s\S]*?RETURNING request_count, expires_at/.test(routes));
 check('counter is capped at max plus one', /request_count >= \$4 THEN \$4 \+ 1/.test(routes));
