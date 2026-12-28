@@ -3377,7 +3377,11 @@ export function registerRoutes(app: Express): void {
           const actorId = String(cb.from?.id ?? '');
           const callbackChatId = String(cb.message?.chat?.id ?? '');
           const configured = await db
-            .select({ notifyTelegramChatId: stores.notifyTelegramChatId })
+            .select({
+              notifyTelegramChatId: stores.notifyTelegramChatId,
+              testMode: stores.testMode,
+              status: stores.status,
+            })
             .from(stores)
             .where(eq(stores.id, storeId))
             .limit(1);
@@ -3403,13 +3407,19 @@ export function registerRoutes(app: Express): void {
 
           // Telegram chat id is only sufficient for private chats; require the clicking
           // user's id and the callback message chat to both match the configured owner chat.
-          if (!allowedChatId || actorId !== allowedChatId || callbackChatId !== allowedChatId) {
+          if (
+            !allowedChatId ||
+            actorId !== allowedChatId ||
+            callbackChatId !== allowedChatId ||
+            configured[0]?.testMode !== false ||
+            configured[0]?.status !== 'active'
+          ) {
             await answerCallback('غير مصرح لك بتغيير حالة الطلب.');
             res.json({ ok: true });
             return;
           }
 
-          const match = /^(accept|reject):([1-9]\\d*)$/.exec(cb.data);
+          const match = /^(accept|reject):([1-9]\d*)$/.exec(cb.data);
           if (!match) {
             await answerCallback('زر غير صالح أو انتهت صلاحيته.');
             res.json({ ok: true });
