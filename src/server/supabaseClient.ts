@@ -536,13 +536,13 @@ export async function syncMerchantAccountToSupabase(row: {
     is_active: row.isActive !== false,
     created_at: createdAt,
   };
-  let mRes = await upsertSupabaseTable('merchant_accounts', payload, 'id');
-  if (!mRes.ok && mRes.error?.includes('23505')) {
-    // Phone already exists under another id — update by phone without losing row
-    const { id: _ignoreId, ...byPhonePayload } = payload;
-    void _ignoreId;
-    mRes = await upsertSupabaseTable('merchant_accounts', byPhonePayload, 'phone');
+  const mRes = await upsertSupabaseTable('merchant_accounts', payload, 'id');
+  if (!mRes.ok) {
+    // Never merge two identities by phone. A unique-phone conflict requires explicit reconciliation.
+    console.warn('Supabase merchant_accounts sync warning:', mRes.error);
+    return mRes;
   }
+
   const uRes = await upsertSupabaseTable(
     'users',
     {
@@ -555,7 +555,7 @@ export async function syncMerchantAccountToSupabase(row: {
       is_active: payload.is_active,
       created_at: createdAt,
     },
-    'phone',
+    'id',
   );
   if (!uRes.ok) {
     console.warn('Supabase users mirror warning:', uRes.error);
