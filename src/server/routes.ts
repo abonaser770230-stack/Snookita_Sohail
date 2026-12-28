@@ -1455,7 +1455,7 @@ export function registerRoutes(app: Express): void {
         createdAt: storeApplications.createdAt, decisionNote: storeApplications.decisionNote,
         ownerName: merchantAccounts.name,
       }).from(storeApplications).innerJoin(merchantAccounts, eq(storeApplications.ownerAccountId, merchantAccounts.id))
-        .where(eq(storeApplications.status, 'pending')).orderBy(asc(storeApplications.createdAt));
+        .where(inArray(storeApplications.status, ['pending', 'provisioning_failed'])).orderBy(asc(storeApplications.createdAt));
       res.setHeader('Cache-Control', 'no-store');
       res.json({ applications: rows });
     } catch (error) {
@@ -1543,6 +1543,127 @@ export function registerRoutes(app: Express): void {
     } catch (error) {
       console.error('Store application decision error:', error);
       res.status(500).json({ error: 'تعذر معالجة طلب المتجر' });
+    }
+  });
+
+  app.post('/api/admin/store-applications/:applicationId/retry-provisioning', requireAuth, requireAdmin, async (req: AuthRequest, res: Response) => {
+    const applicationId = Number(req.params.applicationId);
+    if (!Number.isSafeInteger(applicationId) || applicationId <= 0) {
+      res.status(400).json({ error: 'معرّف طلب المتجر غير صالح' });
+      return;
+    }
+    const actor = req.merchantSession?.username || req.dbUser?.email || 'super_admin';
+    try {
+      const context = await db.transaction(async (tx) => {
+        const [application] = await tx.select().from(storeApplications)
+          .where(eq(storeApplications.id, applicationId)).for('update').limit(1);
+        if (!application) return { kind: 'not-found' as const };
+        if (application.status !== 'provisioning_failed') return { kind: 'not-retryable' as const };
+        const [owner] = await tx.select().from(merchantAccounts)
+          .where(eq(merchantAccounts.id, application.ownerAccountId)).for('update').limit(1);
+        if (!owner || owner.role !== 'owner' || !owner.isActive || owner.approvalStatus !== 'approved' || !owner.storeId) {
+          return { kind: 'owner-invalid' as const };
+        }
+        const [store] = await tx.select().from(stores)
+          .where(eq(stores.id, owner.storeId)).for('update').limit(1);
+        if (!store || store.status !== 'suspended' || !store.emergencyLocked) {
+          return { kind: 'store-state-invalid' as const };
+        }
+        return { kind: 'ready' as const, application, owner, store };
+      });
+
+      if (context.kind === 'not-found') { res.status(404).json({ error: 'طلب المتجر غير موجود' }); return; }
+      if (context.kind === 'not-retryable') { res.status(409).json({ error: 'طلب المتجر ليس في حالة فشل تجهيز قابلة للاستكمال' }); return; }
+      if (context.kind === 'owner-invalid') { res.status(409).json({ error: 'حساب المالك غير مؤهل لاستكمال تجهيز المتجر' }); return; }
+      if (context.kind === 'store-state-invalid') { res.status(409).json({ error: 'حالة المتجر لا تسمح بإعادة التجهيز' }); return; }
+
+      await provisionStoreByType(context.store.id, context.store.storeType, { resumePartial: true });
+
+      const completed = await db.transaction(async (tx) => {
+        const [application] = await tx.select().from(storeApplications)
+          .where(eq(storeApplications.id, applicationId)).for('update').limit(1);
+        if (!application || application.status !== 'provisioning_failed') return { kind: 'already-completed' as const };
+        const [store] = await tx.select().from(stores)
+          .where(eq(stores.id, context.store.id)).for('update').limit(1);
+        if (!store || store.status !== 'suspended' || !store.emergencyLocked) return { kind: 'store-state-invalid' as const };
+
+        const socials = application.socialLinksJson || {};
+        const desiredLinks: Array<{ storeId: number; platform: string; url: string; isActive: boolean }> = [];
+        if (socials.instagram) desiredLinks.push({ storeId: store.id, platform: 'instagram', url: socials.instagram, isActive: true });
+        if (socials.facebook) desiredLinks.push({ storeId: store.id, platform: 'facebook', url: socials.facebook, isActive: true });
+        if (socials.tiktok) desiredLinks.push({ storeId: store.id, platform: 'tiktok', url: socials.tiktok, isActive: true });
+        const existingLinks = await tx.select({ platform: storeSocialLinks.platform }).from(storeSocialLinks)
+          .where(eq(storeSocialLinks.storeId, store.id));
+        const existingPlatforms = new Set(existingLinks.map((link) => link.platform));
+        const missingLinks = desiredLinks.filter((link) => !existingPlatforms.has(link.platform));
+        if (missingLinks.length > 0) await tx.insert(storeSocialLinks).values(missingLinks);
+
+        const [activatedStore] = await tx.update(stores)
+          .set({ status: 'active', emergencyLocked: false })
+          .where(and(eq(stores.id, store.id), eq(stores.status, 'suspended'), eq(stores.emergencyLocked, true)))
+          .returning();
+        if (!activatedStore) return { kind: 'store-state-invalid' as const };
+        await tx.update(storeApplications)
+          .set({ status: 'approved', decisionNote: 'اكتمل تجهيز المتجر بعد إعادة المحاولة' })
+          .where(eq(storeApplications.id, applicationId));
+        return { kind: 'completed' as const, store: activatedStore };
+      });
+
+      if (completed.kind === 'store-state-invalid') {
+        res.status(409).json({ error: 'تغيرت حالة المتجر أثناء إعادة التجهيز؛ لم يتم تفعيله' });
+        return;
+      }
+      const activatedStore = completed.kind === 'completed' ? completed.store : context.store;
+      await syncStoreToSupabase({
+        id: activatedStore.id,
+        ownerAccountId: context.owner.id,
+        storeCode: activatedStore.storeCode,
+        storeType: activatedStore.storeType,
+        name: activatedStore.name,
+        whatsapp: activatedStore.whatsapp,
+        emergencyLocked: activatedStore.emergencyLocked,
+        status: activatedStore.status,
+        createdAt: activatedStore.createdAt,
+      }).catch(() => {});
+      await syncMerchantAccountToSupabase({
+        id: context.owner.id,
+        storeId: activatedStore.id,
+        role: context.owner.role,
+        name: context.owner.name,
+        phone: context.owner.phone,
+        approvalStatus: context.owner.approvalStatus,
+        isActive: context.owner.isActive,
+        createdAt: context.owner.createdAt,
+      }).catch(() => {});
+      await logAudit({
+        storeId: activatedStore.id,
+        actorIdentifier: actor,
+        actorRole: 'super_admin',
+        action: 'STORE_PROVISIONING_RETRIED',
+        targetType: 'store',
+        targetId: activatedStore.storeCode,
+        details: 'تم استكمال تجهيز المتجر بعد فشل المحاولة السابقة',
+      }).catch(() => {});
+      res.json({ ok: true, status: 'approved', store: activatedStore, message: 'اكتمل تجهيز المتجر وتفعيله بنجاح' });
+    } catch (error) {
+      console.error('Store provisioning retry failed:', error);
+      await db.transaction(async (tx) => {
+        const [application] = await tx.select().from(storeApplications)
+          .where(eq(storeApplications.id, applicationId)).for('update').limit(1);
+        if (!application || application.status !== 'provisioning_failed') return;
+        const [owner] = await tx.select().from(merchantAccounts)
+          .where(eq(merchantAccounts.id, application.ownerAccountId)).for('update').limit(1);
+        if (owner?.storeId) {
+          await tx.update(stores).set({ status: 'suspended', emergencyLocked: true })
+            .where(eq(stores.id, owner.storeId));
+        }
+        await tx.update(storeApplications)
+          .set({ status: 'provisioning_failed', decisionNote: 'تعذر استكمال تجهيز المتجر؛ بقي المتجر موقوفاً' })
+          .where(eq(storeApplications.id, applicationId));
+      }).catch((rollbackErr) => {
+        console.error('Failed to preserve suspended state after provisioning retry:', rollbackErr);
+      });
+      res.status(500).json({ error: 'تعذر استكمال تجهيز المتجر؛ بقي المتجر موقوفاً حفاظاً على سلامة الطلبات' });
     }
   });
 
