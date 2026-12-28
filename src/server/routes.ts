@@ -3132,7 +3132,19 @@ export function registerRoutes(app: Express): void {
           return;
         }
         const prodCheck = await pool.query(
-          `SELECT id FROM public.products WHERE id = $1 AND store_id = $2 LIMIT 1`,
+          `SELECT p.id
+           FROM public.products p
+           JOIN public.categories c ON c.id = p.category_id AND c.store_id = p.store_id
+           LEFT JOIN public.categories parent ON parent.id = c.parent_id AND parent.store_id = c.store_id
+           WHERE p.id = $1
+             AND p.store_id = $2
+             AND p.is_active = true
+             AND c.is_active = true
+             AND (
+               c.level = 1
+               OR (c.level = 2 AND parent.level = 1 AND parent.is_active = true)
+             )
+           LIMIT 1`,
           [productId, store.id],
         );
         if (!prodCheck.rows?.[0]?.id) {
