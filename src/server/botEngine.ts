@@ -1464,19 +1464,6 @@ async function processIncomingMessageInternal(
   // -------------------------------------------------------------------------
   // Order Tracking
   // -------------------------------------------------------------------------
-  if (input === 'menu_track' || mainNumericUtility === 'menu_track') {
-    const nextHist = [...historyStack.slice(-5), 'main_menu'];
-    await saveCustomerState('awaiting_track_number', cart, { ...stepData, history: nextHist });
-    return {
-      text: 'اكتب رقم طلبك للتتبع (مثال: WS-1001):',
-      buttons: [],
-      navButtons: kuraimiNavBar(cartCount),
-      cartCount,
-      cartTotal: cartSubtotal,
-      step: 'awaiting_track_number',
-    };
-  }
-
   if (customer.currentStep === 'awaiting_track_phone') {
     const suppliedPhone = normalizeYemenPhone(textRaw);
     if (!suppliedPhone) {
