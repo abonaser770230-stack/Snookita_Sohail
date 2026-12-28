@@ -166,6 +166,15 @@
 - في تشغيل CI على commit `68e53053fd5897058da7e9eba01c1e7499c7da07` نجحت install وTypeScript وbuild وsyntax وsecurity/identity، كما نجحت اختبارات orders وpayment وtracking وproduct rating.
 - توقف order/payment group عند assertion واحد في اختبار الكوبونات كان يشير إلى `expiry.getTime()` بعد أن أصبح الكود يستخدم `expiryTimestamp`. تم تصحيح assertion؛ يلزم تشغيل CI أحدث قبل اعتبار المجموعة ناجحة.
 
+### صفحة دخول التاجر وتدفق الهوية — حالة حرجة مفتوحة
+- نقطة الدخول الحالية موجودة في `src/App.tsx` داخل `MerchantAdminPortal` وليست صفحة مستقلة؛ تستخدم Firebase Auth مع جلسة مخصصة، وتطلب رقم هاتف ثم OTP عبر `/api/auth/request-otp` و`/api/auth/verify-otp`. واجهة التطوير قد تعرض `previewCode` للرمز.
+- التسجيل الحالي يطلب الاسم ورقم WhatsApp واسم المتجر ونوعه؛ لا يطلب البريد الإلكتروني كهوية دخول. كما ما زال Firebase `onAuthStateChanged` و`authFetch` و`SetPasswordPage` موجودة في المنظومة.
+- لا يوجد حالياً مسار Supabase Auth email OTP متكامل في العميل أو middleware؛ `supabaseClient.ts` هو REST mirror للبيانات وليس مصادقة Supabase Auth. لا يجوز الادعاء أن قرار البريد OTP مطبق.
+- القرار المعتمد للمشروع: OTP بالبريد فقط عبر Supabase Auth، مع Resend كخادم SMTP للبريد؛ لا كلمات مرور، لا Magic Links، ولا WhatsApp OTP لتسجيل الدخول.
+- **لن أستبدل تدفق الهوية جزئياً**: يجب تنفيذها كوحدة متكاملة تشمل إرسال الرمز والتحقق، JWT/refresh، ربط Supabase user UUID بحساب merchant_accounts، منع duplicate email، التحقق من pending/approved/suspended، logout/revocation، تسجيل المالك الجديد، حساب super_admin، وإزالة المسارات القديمة دون قطع الحسابات القائمة.
+- قبل ترحيل الهوية يلزم جرد read-only للحسابات الحالية لمعرفة الحسابات التي لا تملك email أو لديها emails مكررة/غير موثقة؛ لا نضيف unique index أو نربط الحسابات بالـ email قبل هذا الجرد. كما يلزم إعداد Supabase Auth وSMTP/Resend ومفاتيح البيئة لدى المالك. لم تُطلب أو تُخزن أي مفاتيح في المحادثة.
+- هذه الصفحة/المنظومة لم تُصلح بعد إلى email OTP؛ تبقى أولوية عالية ومعلّمة بوضوح بدلاً من إدخال نصف حل قد يمنع التجار من الدخول.
+
 ## سجل جداول PostgreSQL — 34 جدولاً في Drizzle schema
 
 | # | الجدول | العلاقات/المجال الذي يجب تدقيقه | الحالة |
