@@ -4017,32 +4017,37 @@ export function registerRoutes(app: Express): void {
           ? b.status
           : undefined;
 
-      const normalizedSocialLinks: Array<{ platform: string; url: string; isActive: boolean }> | undefined =
-        Array.isArray(b.socialLinks)
-          ? (() => {
-              const rawLinks = b.socialLinks as Array<Record<string, unknown>>;
-              if (rawLinks.length > 10) throw new Error('لا يمكن حفظ أكثر من 10 روابط تواصل');
-              const allowedPlatforms = new Set(['instagram', 'facebook', 'tiktok', 'website', 'youtube', 'x']);
-              const seenPlatforms = new Set<string>();
-              const parsed: Array<{ platform: string; url: string; isActive: boolean }> = [];
-              for (const link of rawLinks) {
-                const platform = String(link.platform || '').trim().toLowerCase();
-                const rawUrl = String(link.url || '').trim();
-                if (!allowedPlatforms.has(platform) || seenPlatforms.has(platform)) {
-                  throw new Error('منصة التواصل غير مدعومة أو مكررة');
-                }
-                if (link.isActive !== undefined && typeof link.isActive !== 'boolean') {
-                  throw new Error('حالة رابط التواصل يجب أن تكون قيمة منطقية');
-                }
-                seenPlatforms.add(platform);
-                if (!rawUrl) continue;
-                const url = sanitizeSafeExternalUrl(rawUrl);
-                if (!url) throw new Error(`رابط ${platform} غير صالح`);
-                parsed.push({ platform, url, isActive: typeof link.isActive === 'boolean' ? link.isActive : true });
-              }
-              return parsed;
-            })()
-          : undefined;
+      let normalizedSocialLinks: Array<{ platform: string; url: string; isActive: boolean }> | undefined;
+      if (Array.isArray(b.socialLinks)) {
+        try {
+          if (b.socialLinks.length > 10) throw new Error('لا يمكن حفظ أكثر من 10 روابط تواصل');
+          const allowedPlatforms = new Set(['instagram', 'facebook', 'tiktok', 'website', 'youtube', 'x']);
+          const seenPlatforms = new Set<string>();
+          normalizedSocialLinks = [];
+          for (const rawLink of b.socialLinks) {
+            if (!rawLink || typeof rawLink !== 'object' || Array.isArray(rawLink)) {
+              throw new Error('بيانات رابط التواصل غير صالحة');
+            }
+            const link = rawLink as Record<string, unknown>;
+            const platform = String(link.platform || '').trim().toLowerCase();
+            const rawUrl = String(link.url || '').trim();
+            if (!allowedPlatforms.has(platform) || seenPlatforms.has(platform)) {
+              throw new Error('منصة التواصل غير مدعومة أو مكررة');
+            }
+            if (link.isActive !== undefined && typeof link.isActive !== 'boolean') {
+              throw new Error('حالة رابط التواصل يجب أن تكون قيمة منطقية');
+            }
+            seenPlatforms.add(platform);
+            if (!rawUrl) continue;
+            const url = sanitizeSafeExternalUrl(rawUrl);
+            if (!url) throw new Error(`رابط ${platform} غير صالح`);
+            normalizedSocialLinks.push({ platform, url, isActive: typeof link.isActive === 'boolean' ? link.isActive : true });
+          }
+        } catch (validationError) {
+          res.status(400).json({ error: validationError instanceof Error ? validationError.message : 'روابط التواصل غير صالحة' });
+          return;
+        }
+      }
       if (b.socialLinks !== undefined && !Array.isArray(b.socialLinks)) {
         res.status(400).json({ error: 'قائمة روابط التواصل غير صالحة' });
         return;
