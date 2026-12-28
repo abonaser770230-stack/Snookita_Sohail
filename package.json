@@ -62,7 +62,8 @@
     "test:build-toolchain": "node scripts/verify-build-toolchain.mjs",
     "test:supabase-health-probe": "node scripts/verify-supabase-health-probe.mjs",
     "test:catalog-hierarchy": "node scripts/verify-catalog-hierarchy.mjs",
-    "test:coupon-checkout": "node scripts/verify-coupon-checkout.mjs"
+    "test:coupon-checkout": "node scripts/verify-coupon-checkout.mjs",
+    "test:no-destructive-business-data": "node scripts/verify-no-destructive-business-data.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
