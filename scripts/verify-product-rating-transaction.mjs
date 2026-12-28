@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 const source = fs.readFileSync('src/server/routes.ts', 'utf8');
+const page = fs.readFileSync('src/pages/StorefrontPage.tsx', 'utf8');
 const start = source.indexOf("app.post('/api/store/:identifier/ratings'");
 const end = source.indexOf("app.post('/api/track/:orderNumber/cancel-request'", start);
 if (start < 0 || end < 0) throw new Error('Product rating route not found');
@@ -15,8 +16,11 @@ const checks = [
   ['updates aggregate through transaction', /tx\.update\(stores\)/.test(route)],
   ['rejects duplicate with conflict response', /result\.error === 'DUPLICATE'[\s\S]*res\.status\(409\)/.test(route)],
   ['limits comment length', /\.trim\(\)\.slice\(0, 300\)/.test(route)],
+  ['storefront collects the order phone for ownership verification', page.includes('رقم الجوال المرتبط بالطلب') && page.includes('ratingPhone')],
+  ['storefront sends customerPhone with product rating request', page.includes('customerPhone: ratingPhone.trim()')],
+  ['storefront validates phone before sending a product rating', page.includes('normalizePhoneDigits(ratingPhone).length < 9')],
 ];
 for (const [name, ok] of checks) console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`);
 const failed = checks.filter(([, ok]) => !ok).length;
-console.log(`${checks.length - failed}/${checks.length} product rating transaction checks passed`);
+console.log(`${checks.length - failed}/${checks.length} product rating transaction and phone checks passed`);
 if (failed) process.exit(1);
