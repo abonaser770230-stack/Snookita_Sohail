@@ -6742,6 +6742,8 @@ export function registerRoutes(app: Express): void {
         res.status(404).json({ error: 'المتجر غير موجود' });
         return;
       }
+      const [ownerAccount] = await db.select({ id: merchantAccounts.id }).from(merchantAccounts)
+        .where(and(eq(merchantAccounts.storeId, storeId), eq(merchantAccounts.role, 'owner'))).limit(1);
       const [suspendedStore] = await db.update(stores)
         .set({ status: 'suspended', emergencyLocked: true })
         .where(eq(stores.id, storeId))
@@ -6752,7 +6754,7 @@ export function registerRoutes(app: Express): void {
       }
       await syncStoreToSupabase({
         id: suspendedStore.id,
-        ownerAccountId: null,
+        ownerAccountId: ownerAccount?.id ?? null,
         storeCode: suspendedStore.storeCode,
         storeType: suspendedStore.storeType,
         name: suspendedStore.name,
