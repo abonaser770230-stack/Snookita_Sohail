@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, asc, count, desc, eq, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, isNull, or, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
   botChannels,
@@ -245,194 +245,184 @@ export async function applySectorTemplate3Level(
   return { sectionsAdded, groupsAdded, itemsAdded };
 }
 
-export async function provisionStoreByType(storeId: number, storeType: string): Promise<void> {
-  const existingCats = await db
-    .select()
-    .from(categories)
-    .where(eq(categories.storeId, storeId))
-    .limit(1);
+export async function provisionStoreByType(
+  storeId: number,
+  storeType: string,
+  options: { resumePartial?: boolean } = {},
+): Promise<void> {
+  if (!Number.isSafeInteger(storeId) || storeId <= 0) {
+    throw new Error('معرّف المتجر غير صالح لتجهيز القالب');
+  }
 
-  if (existingCats.length > 0) return;
+  await db.transaction(async (tx) => {
+    // Serialize initial setup and retries for this store across server replicas.
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(741852966, ${storeId})`);
 
-  // Prefer live Super Admin global_sectors override (covers customized builtins & custom sectors)
-  const [overrideSector] = await db
-    .select()
-    .from(globalSectors)
-    .where(eq(globalSectors.key, storeType))
-    .limit(1);
+    const [store] = await tx.select({ id: stores.id }).from(stores)
+      .where(eq(stores.id, storeId)).limit(1);
+    if (!store) throw new Error('المتجر غير موجود؛ تعذر تجهيز القالب');
 
-  if (
-    overrideSector &&
-    Array.isArray(overrideSector.categoriesJson) &&
-    overrideSector.categoriesJson.length > 0
-  ) {
-    const rawCats = overrideSector.categoriesJson as Array<Record<string, unknown>>;
-    let sortIdx = 0;
-    for (const cat of rawCats) {
-      if (cat.isActive === false) continue;
-      const catName = String(cat.name || '').trim();
-      if (!catName) continue;
-      sortIdx += 1;
-      const catEmoji = String(cat.emoji || overrideSector.emoji || '📦').trim() || '📦';
-      const catImg = String(cat.imageUrl || overrideSector.imageUrl || '').trim();
-      const [insertedCat] = await db
-        .insert(categories)
-        .values({
+    const existingCats = await tx.select({ id: categories.id }).from(categories)
+      .where(eq(categories.storeId, storeId)).limit(1);
+    if (existingCats.length > 0 && !options.resumePartial) return;
+
+    type ProvisionItem = {
+      name: string;
+      emoji: string;
+      description: string;
+      imageUrl: string;
+      templateId: number | null;
+    };
+    type ProvisionCategory = {
+      name: string;
+      emoji: string;
+      imageUrl: string;
+      items: ProvisionItem[];
+    };
+
+    const [overrideSector] = await tx.select().from(globalSectors)
+      .where(eq(globalSectors.key, storeType)).limit(1);
+    const provisionCategories: ProvisionCategory[] = [];
+
+    if (overrideSector && Array.isArray(overrideSector.categoriesJson) && overrideSector.categoriesJson.length > 0) {
+      const rawCats = overrideSector.categoriesJson as Array<Record<string, unknown>>;
+      for (const rawCat of rawCats) {
+        if (rawCat.isActive === false) continue;
+        const name = String(rawCat.name || '').trim();
+        if (!name) continue;
+        const emoji = String(rawCat.emoji || overrideSector.emoji || '📦').trim() || '📦';
+        const imageUrl = String(rawCat.imageUrl || overrideSector.imageUrl || '').trim();
+        const rawItems = Array.isArray(rawCat.items) ? rawCat.items : [];
+        const items: ProvisionItem[] = rawItems.map((rawItem) => {
+          if (typeof rawItem === 'string') {
+            const itemName = rawItem.trim();
+            return itemName ? {
+              name: itemName,
+              emoji,
+              description: `${itemName} — يحدد التاجر السعر لاحقاً`,
+              imageUrl,
+              templateId: null,
+            } : null;
+          }
+          const item = (rawItem || {}) as Record<string, unknown>;
+          if (item.isActive === false) return null;
+          const itemName = String(item.name || '').trim();
+          if (!itemName) return null;
+          return {
+            name: itemName,
+            emoji: String(item.emoji || emoji).trim() || emoji,
+            description: String(item.description || `${itemName} — يحدد التاجر السعر لاحقاً`).trim(),
+            imageUrl: String(item.imageUrl || imageUrl || '').trim(),
+            templateId: null,
+          };
+        }).filter((item): item is ProvisionItem => Boolean(item));
+        provisionCategories.push({ name, emoji, imageUrl, items });
+      }
+    } else {
+      const builtinCats = getCategoriesForStoreType(storeType);
+      const templates = getTemplatesForStoreType(storeType);
+      const dbTemplates = await tx.select().from(productTemplates)
+        .where(eq(productTemplates.storeType, storeType));
+      const templateIdByKey = new Map<string, number>();
+      for (const template of dbTemplates) {
+        templateIdByKey.set(`${template.categoryKey}:${template.name}`, template.id);
+      }
+      for (const cat of builtinCats) {
+        const items = templates.filter((item) => item.categoryKey === cat.key).map((item) => ({
+          name: item.name,
+          emoji: item.emoji,
+          description: item.description,
+          imageUrl: item.imageUrl || cat.imageUrl,
+          templateId: templateIdByKey.get(`${item.categoryKey}:${item.name}`) ?? null,
+        }));
+        provisionCategories.push({
+          name: cat.name,
+          emoji: cat.emoji,
+          imageUrl: cat.imageUrl,
+          items,
+        });
+      }
+    }
+
+    // Reconcile missing default categories/products only. Existing merchant-edited rows are preserved.
+    for (let index = 0; index < provisionCategories.length; index++) {
+      const cat = provisionCategories[index];
+      let [category] = await tx.select().from(categories).where(and(
+        eq(categories.storeId, storeId),
+        eq(categories.level, 1),
+        isNull(categories.parentId),
+        eq(categories.name, cat.name),
+      )).limit(1);
+
+      if (!category) {
+        const [inserted] = await tx.insert(categories).values({
           storeId,
           parentId: null,
           level: 1,
-          name: catName,
-          emoji: catEmoji,
+          name: cat.name,
+          emoji: cat.emoji,
           colorHex: '#075E54',
           bgHex: '#F0F2F5',
-          imageUrl: catImg,
-          sortOrder: sortIdx,
+          imageUrl: cat.imageUrl,
+          sortOrder: index + 1,
           isActive: true,
-        })
-        .returning();
-      const rawItems = Array.isArray(cat.items) ? cat.items : [];
-      const itemRows = rawItems
-        .map((rawIt) => {
-          if (typeof rawIt === 'string') {
-            const name = rawIt.trim();
-            if (!name) return null;
-            return {
-              storeId,
-              categoryId: insertedCat.id,
-              templateId: null,
-              name,
-              emoji: catEmoji,
-              description: `${name} — يحدد التاجر السعر لاحقاً`,
-              price: null,
-              oldPrice: null,
-              costPrice: '0',
-              imageUrl: catImg,
-              thumbUrl: catImg,
-              isFeatured: false,
-              isActive: true,
-            };
-          }
-          const it = (rawIt || {}) as Record<string, unknown>;
-          if (it.isActive === false) return null;
-          const name = String(it.name || '').trim();
-          if (!name) return null;
-          const img = String(it.imageUrl || catImg || '').trim();
-          return {
-            storeId,
-            categoryId: insertedCat.id,
-            templateId: null,
-            name,
-            emoji: String(it.emoji || catEmoji).trim() || catEmoji,
-            description: String(it.description || `${name} — يحدد التاجر السعر لاحقاً`).trim(),
-            price: null, // Empty until store owner sets their own price
-            oldPrice: null,
-            costPrice: '0',
-            imageUrl: img,
-            thumbUrl: img,
-            isFeatured: false,
-            isActive: true,
-          };
-        })
-        .filter((x): x is NonNullable<typeof x> => Boolean(x));
+        }).returning();
+        if (!inserted) throw new Error(`تعذر إنشاء القسم ${cat.name}`);
+        category = inserted;
+      }
 
-      if (itemRows.length > 0) {
-        await db.insert(products).values(itemRows);
+      const existingProducts = await tx.select({ name: products.name }).from(products)
+        .where(and(eq(products.storeId, storeId), eq(products.categoryId, category.id)));
+      const existingNames = new Set(existingProducts.map((item) => item.name.trim().toLocaleLowerCase()));
+      const missingItems = cat.items.filter((item) => !existingNames.has(item.name.trim().toLocaleLowerCase()));
+      if (missingItems.length > 0) {
+        await tx.insert(products).values(missingItems.map((item) => ({
+          storeId,
+          categoryId: category.id,
+          templateId: item.templateId,
+          name: item.name,
+          emoji: item.emoji,
+          description: item.description,
+          price: null,
+          oldPrice: null,
+          costPrice: '0',
+          imageUrl: item.imageUrl,
+          thumbUrl: item.imageUrl,
+          isFeatured: false,
+          isActive: true,
+        })));
       }
     }
-  } else {
-    const builtinCats = getCategoriesForStoreType(storeType);
-    if (builtinCats.length > 0) {
-      const typeTemplates = getTemplatesForStoreType(storeType);
-      const dbTemplates = await db
-        .select()
-        .from(productTemplates)
-        .where(eq(productTemplates.storeType, storeType));
 
-      const templateIdByKey = new Map<string, number>();
-      for (const t of dbTemplates) {
-        templateIdByKey.set(`${t.categoryKey}:${t.name}`, t.id);
-      }
-
-      for (let idx = 0; idx < builtinCats.length; idx++) {
-        const catPalette = builtinCats[idx];
-        const [insertedCat] = await db
-          .insert(categories)
-          .values({
-            storeId,
-            parentId: null,
-            level: 1,
-            name: catPalette.name,
-            emoji: catPalette.emoji,
-            colorHex: '#075E54',
-            bgHex: '#F0F2F5',
-            imageUrl: catPalette.imageUrl,
-            sortOrder: idx + 1,
-            isActive: true,
-          })
-          .returning();
-
-        const matchedItems = typeTemplates.filter((t) => t.categoryKey === catPalette.key);
-        if (matchedItems.length > 0) {
-          await db.insert(products).values(
-            matchedItems.map((t) => ({
-              storeId,
-              categoryId: insertedCat.id,
-              templateId: templateIdByKey.get(`${t.categoryKey}:${t.name}`) ?? null,
-              name: t.name,
-              emoji: t.emoji,
-              description: t.description,
-              price: null, // Empty until store owner sets their own price
-              oldPrice: null,
-              costPrice: '0',
-              imageUrl: t.imageUrl || catPalette.imageUrl,
-              thumbUrl: t.imageUrl || catPalette.imageUrl,
-              isFeatured: false,
-              isActive: true,
-            })),
-          );
-        }
-      }
+    const requiredChannels = ['whatsapp', 'instagram', 'messenger'] as const;
+    const existingChannels = await tx.select({ channel: botChannels.channel }).from(botChannels)
+      .where(eq(botChannels.storeId, storeId));
+    const channelSet = new Set(existingChannels.map((row) => row.channel));
+    const missingChannels = requiredChannels.filter((channel) => !channelSet.has(channel));
+    if (missingChannels.length > 0) {
+      await tx.insert(botChannels).values(missingChannels.map((channel) => ({
+        storeId,
+        channel,
+        webhookVerifyToken: `SH-${crypto.randomBytes(32).toString('hex').toUpperCase()}`,
+        isActive: true,
+        isBotOn: true,
+        testMode: true,
+      })));
     }
-  }
 
-  // Initialize isolated bot channels for this store
-  await db.insert(botChannels).values([
-    {
-      storeId,
-      channel: 'whatsapp',
-      webhookVerifyToken: `SH-${crypto.randomBytes(32).toString('hex').toUpperCase()}`,
-      isActive: true,
-      isBotOn: true,
-      testMode: true,
-    },
-    {
-      storeId,
-      channel: 'instagram',
-      webhookVerifyToken: `SH-${crypto.randomBytes(32).toString('hex').toUpperCase()}`,
-      isActive: true,
-      isBotOn: true,
-      testMode: true,
-    },
-    {
-      storeId,
-      channel: 'messenger',
-      webhookVerifyToken: `SH-${crypto.randomBytes(32).toString('hex').toUpperCase()}`,
-      isActive: true,
-      isBotOn: true,
-      testMode: true,
-    },
-  ]);
-
-  // Initialize isolated bot flow texts for this store
-  const flowEntries = Object.entries(DEFAULT_BOT_SETTINGS);
-  await db.insert(botFlows).values(
-    flowEntries.map(([step, messageTemplateAr]) => ({
-      storeId,
-      step,
-      messageTemplateAr,
-      buttonsJson: [],
-    })),
-  );
+    const existingFlows = await tx.select({ step: botFlows.step }).from(botFlows)
+      .where(eq(botFlows.storeId, storeId));
+    const flowSet = new Set(existingFlows.map((row) => row.step));
+    const missingFlows = Object.entries(DEFAULT_BOT_SETTINGS)
+      .filter(([step]) => !flowSet.has(step))
+      .map(([step, messageTemplateAr]) => ({
+        storeId,
+        step,
+        messageTemplateAr,
+        buttonsJson: [],
+      }));
+    if (missingFlows.length > 0) await tx.insert(botFlows).values(missingFlows);
+  });
 }
 
 export async function generateNextOrderNumber(): Promise<string> {
