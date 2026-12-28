@@ -178,6 +178,10 @@
 - أزلت بيانات اتصال المدير الرئيسي الثابتة من shared config وroutes/securityService/dbBootstrap، وأصبح bootstrap يعتمد `SUPER_ADMIN_EMAILS`, `SUPER_ADMIN_PHONES`, `SUPER_ADMIN_USERNAME`, `SUPER_ADMIN_NAME`، مع `PLATFORM_WHATSAPP_NUMBER` لإشعارات المنصة. فحص حساب المدير أصبح يعتمد role فقط ويرفض وجود أكثر من super_admin، و`/api/me` يقرأ بيانات المدير من صف قاعدة البيانات. لم نغيّر أي حساب في DB. لا يزال تدفق OTP بالبريد غير منفذ.
 - أزلت أيضاً ترقية حساب Supabase إلى super_admin بناءً على رقم هاتف ثابت؛ كل حسابات OTP الجديدة عبر مخطط Supabase البديل تبدأ owner/pending، والـ PostgreSQL هو مصدر الدور. أزلت أرقام الهاتف الثابتة من defaults في Drizzle/schema.sql، وأصبح demo store لا يُنشأ تلقائياً إلا إذا ضُبط `DEMO_STORE_OWNER_PHONE`؛ لم نعد نستخدم رقم المدير كرقم متجر تجريبي.
 
+### CI — حماية الهوية وبيانات المدير
+- نجح run 214 على commit `42b089eea4c387d747ec1955559d61412e0f31d9` بكل المراحل والاختبارات، بما فيها فحص platform identity بعد إزالة بيانات المدير الثابتة.
+- مقارنة الفرع الحالية: 293 commits ahead، 0 behind، و66 ملفاً متغيراً عن main. لا merge ولا deploy.
+
 ### CI — اكتمال التحقق بعد الكتالوج والكوبونات وفحص التكاملات
 - نجح GitHub Actions run 133 على commit `36cae3f94be08543d58f31abe0c541f6491060f6` بكل المراحل والاختبارات المسجلة، بما فيها catalog hierarchy وcoupon checkout وhealth check 32.
 - هذا يثبت نجاح lint/build/static test suites على commit المذكور. لا يثبت تكامل Supabase Auth/Resend أو Meta/Telegram/UltraMsg الحقيقي، ولا اختبار PostgreSQL production أو استعادة backup.
