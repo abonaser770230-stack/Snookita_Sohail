@@ -48,11 +48,14 @@ export async function processInstagramWebhook(storeId: number, body: Record<stri
     : '';
 
   if (token && !channelRow?.testMode) {
-    await fetch(`https://graph.facebook.com/v21.0/me/messages?access_token=${encodeURIComponent(token)}`, {
+    const response = await fetch(`https://graph.facebook.com/v21.0/me/messages?access_token=${encodeURIComponent(token)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(igPayload),
     });
+    if (!response.ok) {
+      throw new Error(`Instagram Graph API rejected the message (HTTP ${response.status})`);
+    }
   }
 
   return { reply, igPayload, testMode: channelRow?.testMode ?? true };
