@@ -2396,6 +2396,44 @@ export function registerRoutes(app: Express): void {
     }
   });
 
+  app.post('/api/merchant/store/:storeId/bot-simulate', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const storeId = Number(req.params.storeId);
+      if (!Number.isSafeInteger(storeId) || storeId <= 0) {
+        res.status(400).json({ error: 'معرّف المتجر غير صالح' });
+        return;
+      }
+      const access = await ensureMerchantStoreAccess(req, storeId);
+      if (!access.allowed) {
+        res.status(403).json({ error: 'غير مصرح 🚫' });
+        return;
+      }
+
+      const body = (req.body || {}) as { sessionId?: unknown; messageText?: unknown; actionId?: unknown };
+      const sessionId = String(body.sessionId || '').trim().slice(0, 80);
+      const messageText = String(body.messageText || '');
+      const actionId = body.actionId ? String(body.actionId) : undefined;
+      if (sessionId.length < 12 || messageText.length > 2000 || (actionId && actionId.length > 120)) {
+        res.status(400).json({ error: 'بيانات جلسة المحاكاة أو الرسالة غير صالحة' });
+        return;
+      }
+
+      const reply = await handleWebBotMessage({
+        storeId,
+        sessionId,
+        channel: 'web',
+        messageText,
+        actionId,
+        testMode: true,
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ reply, simulation: true });
+    } catch (error) {
+      console.error('Bot simulation error:', error);
+      res.status(500).json({ error: 'تعذر تشغيل محاكاة البوت الآن' });
+    }
+  });
+
   app.post('/api/store/:identifier/bot', async (req: Request, res: Response) => {
     if (!(await enforceIpRateLimit(req, res, 'public-bot', 60, 5 * 60 * 1000, 'أرسلت رسائل كثيرة للبوت؛ حاول بعد قليل'))) return;
     try {
