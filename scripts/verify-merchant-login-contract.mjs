@@ -15,6 +15,8 @@ const checks = [
   ['client normalizes Arabic and Persian OTP digits before submit', /replace\(\/\[٠-٩\]\/g/.test(verifyHandler) && /replace\(\/\[۰-۹\]\/g/.test(verifyHandler)],
   ['client requires exactly six normalized digits', /cleanedOtp\.length !== 6/.test(verifyHandler)],
   ['client submits normalized digits, not raw input', /code:\s*cleanedOtp/.test(verifyHandler)],
+  ['login copy no longer claims there is no attempt lockout', !app.includes('بدون حظر') && app.includes('محاولات محدودة لحماية حسابك')],
+  ['OTP request action is labelled as sending a verification code', app.includes('إرسال رمز التحقق')],
   ['server rate-limits OTP verification requests', /enforceIpRateLimit\(req, res, 'auth-verify'/.test(verifyRoute)],
   ['server requires a challenge and code', /challengeId\?: number/.test(verifyRoute) && /!b\.code\?\.trim\(\)/.test(verifyRoute)],
   ['server delegates verification to account-bound OTP service', /verifyMerchantWhatsAppOtp\(/.test(verifyRoute)],
