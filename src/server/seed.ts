@@ -193,7 +193,7 @@ export async function applySectorTemplate3Level(
       let l2Id = l2ByKey.get(grpKey);
       if (!l2Id) {
         maxSort += 1;
-        const [insertedL2] = await db
+        const [insertedL2] = await executor
           .insert(categories)
           .values({
             storeId,
