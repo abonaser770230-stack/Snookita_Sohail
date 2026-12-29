@@ -38,12 +38,14 @@ const categoryChainHelper = routes.slice(
   routes.indexOf('async function isCategoryAncestorChainActive'),
   routes.indexOf('async function routesTableExists'),
 );
+const createProductStart = routes.indexOf("app.post('/api/merchant/store/:storeId/products'");
+const updateProductStart = routes.indexOf("app.patch(\n    '/api/merchant/store/:storeId/products/:productId'");
 const categoryChainChecks = [
-  ['shared category ancestry validator rejects inactive ancestors', /BOOL_AND\\(COALESCE\\(is_active, TRUE\\)\\)/.test(categoryChainHelper)],
-  ['shared category ancestry validator rejects orphaned chains', /dangling\\.parent_id IS NOT NULL/.test(categoryChainHelper)],
-  ['shared category ancestry validator requires a valid root', /BOOL_OR\\(parent_id IS NULL\\)/.test(categoryChainHelper)],
-  ['product creation validates the complete category ancestry', /app\\.post\\('\\/api\\/merchant\\/store\\/:storeId\\/products'[\\s\\S]*?isCategoryAncestorChainActive\\(storeId, resolvedCatId\\)/.test(routes)],
-  ['product category reassignment validates the complete category ancestry', /b\\.categoryId !== undefined[\\s\\S]*?isCategoryAncestorChainActive\\(storeId, candCatId\\)/.test(routes)],
+  ['shared category ancestry validator rejects inactive ancestors', categoryChainHelper.includes('BOOL_AND(COALESCE(is_active, TRUE))')],
+  ['shared category ancestry validator rejects orphaned chains', categoryChainHelper.includes('dangling.parent_id IS NOT NULL')],
+  ['shared category ancestry validator requires a valid root', categoryChainHelper.includes('BOOL_OR(parent_id IS NULL)')],
+  ['product creation validates the complete category ancestry', createProductStart >= 0 && routes.indexOf('isCategoryAncestorChainActive(storeId, resolvedCatId)', createProductStart) > createProductStart],
+  ['product category reassignment validates the complete category ancestry', updateProductStart >= 0 && routes.indexOf('isCategoryAncestorChainActive(storeId, candCatId)', updateProductStart) > updateProductStart],
 ];
 for (const [label, ok] of categoryChainChecks) { console.log(`${ok ? 'PASS' : 'FAIL'} category ancestry: ${label}`); if (!ok) failed = true; }
 
