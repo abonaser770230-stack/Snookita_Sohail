@@ -5058,19 +5058,23 @@ export function registerRoutes(app: Express): void {
           return;
         }
 
+        // Retire products instead of hard-deleting them: ratings, favorites,
+        // variants and historical order references must remain intact.
         await db.transaction(async (tx) => {
-          await tx.delete(products).where(and(eq(products.id, productId), eq(products.storeId, storeId)));
+          await tx.update(products)
+            .set({ isActive: false })
+            .where(and(eq(products.id, productId), eq(products.storeId, storeId)));
         });
         await syncAuditToMerchantWhatsApp({
           storeId,
           actorIdentifier: access.actor,
           actorRole: access.isSuperAdmin ? 'super_admin' : 'owner',
-          action: 'PRODUCT_DELETED',
+          action: 'PRODUCT_DEACTIVATED',
           targetType: 'product',
           targetId: productId,
-          details: `حذف الصنف رقم ${productId}`,
+          details: `إخفاء الصنف رقم ${productId} مع الحفاظ على سجلاته السابقة`,
         });
-        res.json({ ok: true, message: 'تم حذف الصنف والبيانات التابعة له مع الاحتفاظ بتفاصيله داخل الطلبات السابقة' });
+        res.json({ ok: true, message: 'تم إخفاء الصنف عن الزبائن مع الحفاظ على التقييمات والمفضلة والطلبات السابقة' });
       } catch (error) {
         console.error('Delete product error:', error);
         res.status(500).json({ error: formatPgSaveError(error, 'خطأ في حذف الصنف') });
