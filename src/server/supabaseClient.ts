@@ -651,6 +651,9 @@ export async function syncCategoryToSupabase(row: {
   storeId: number;
   name: string;
   emoji?: string | null;
+  parentId?: number | null;
+  level?: number | null;
+  imageUrl?: string | null;
   sortOrder?: number | null;
   isActive?: boolean | null;
   createdAt?: Date | string | null;
@@ -663,8 +666,11 @@ export async function syncCategoryToSupabase(row: {
     {
       id,
       store_id: storeId,
+      parent_id: toBigIntId(row.parentId),
+      level: Number.isSafeInteger(Number(row.level)) && Number(row.level) > 0 ? Number(row.level) : 1,
       name: String(row.name || '').trim(),
       emoji: String(row.emoji || '🛒'),
+      image_url: String(row.imageUrl || '').trim(),
       sort_order: Math.floor(Number(row.sortOrder || 0)),
       is_active: row.isActive !== false,
       ...(row.createdAt ? { created_at: new Date(row.createdAt).toISOString() } : {}),
@@ -711,8 +717,8 @@ export async function syncProductToSupabase(row: {
       description: String(row.description || '').trim(),
       price: Number.isFinite(priceNum) ? priceNum : 0,
       old_price: oldPriceNum !== null && Number.isFinite(oldPriceNum) ? oldPriceNum : null,
-      image: String(row.imageUrl || '').trim(),
-      is_available: row.isActive !== false,
+      image_url: String(row.imageUrl || '').trim(),
+      is_active: row.isActive !== false,
       is_featured: Boolean(row.isFeatured),
       created_at: row.createdAt ? new Date(row.createdAt).toISOString() : new Date().toISOString(),
     },
