@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 const service = fs.readFileSync('src/server/orderService.ts', 'utf8');
 const routes = fs.readFileSync('src/server/routes.ts', 'utf8');
 const schema = fs.readFileSync('src/db/schema.ts', 'utf8');
+const variantWriteStart = routes.indexOf("app.put(\n    '/api/merchant/store/:storeId/products/:productId/variants'");
+const variantWriteEnd = variantWriteStart < 0 ? -1 : routes.indexOf("\n  );", variantWriteStart);
+const variantWriteRoute = variantWriteStart >= 0 && variantWriteEnd >= 0 ? routes.slice(variantWriteStart, variantWriteEnd + 5) : '';
 const check = (name, ok) => { assert.ok(ok, name); console.log(`PASS ${name}`); };
 check('order service has no inventory reservation or restoration', !service.includes('inventoryMovements') && !service.includes('stockQty') && !service.includes('availableQty'));
 check('product variants retain their attributes and price', schema.includes("pgTable('product_variants'") && schema.includes('attributesJson') && schema.includes('price: numeric'));
@@ -15,6 +18,6 @@ check('merchant variant read and write require active products', (routes.match(/
 check('merchant variant attribute reads are scoped to active categories owned by the store', (routes.match(/eq\(categories\.storeId, storeId\)[\s\S]{0,80}eq\(categories\.isActive, true\)/g) || []).length >= 2);
 check('public category attributes are hidden for inactive categories', /eq\(categories\.storeId, store\.id\),\s*eq\(categories\.isActive, true\)/.test(routes));
 check('public variants cannot be loaded for inactive products', /WHERE id = \$1 AND store_id = \$2 AND is_active = true LIMIT 1/.test(routes));
-check('removed variants are deactivated within both product and store scope', /\.set\(\{ isActive: false \}\)[\s\S]*?eq\(productVariants\.productId, prod\.id\)[\s\S]*?eq\(productVariants\.storeId, storeId\)[\s\S]*?inArray\(productVariants\.id, toDeactivate\)/.test(routes));
-check('automatic minimum variant price update is tenant scoped', /\.set\(\{ price: String\(minPrice\) \}\)[\s\S]*?eq\(products\.id, prod\.id\)[\s\S]*?eq\(products\.storeId, storeId\)/.test(routes));
+check('removed variants are deactivated within both product and store scope', /\.set\(\{ isActive: false \}\)[\s\S]*?eq\(productVariants\.productId, prod\.id\)[\s\S]*?eq\(productVariants\.storeId, storeId\)[\s\S]*?inArray\(productVariants\.id, toDeactivate\)/.test(variantWriteRoute));
+check('automatic minimum variant price update is tenant scoped', /\.set\(\{ price: String\(minPrice\) \}\)[\s\S]*?eq\(products\.id, prod\.id\)[\s\S]*?eq\(products\.storeId, storeId\)/.test(variantWriteRoute));
 console.log('Variant-without-inventory checks: 13/13 passed');
