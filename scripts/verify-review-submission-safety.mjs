@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 
 const source = fs.readFileSync('src/server/routes.ts', 'utf8');
+const trackingPage = fs.readFileSync('src/pages/TrackOrderPage.tsx', 'utf8');
 const start = source.indexOf("app.post('/api/track/:orderNumber/review'");
 const end = source.indexOf('// ---------------------------------------------------------------------------', start);
 if (start < 0 || end < 0) throw new Error('Review route not found');
@@ -13,6 +14,8 @@ const checks = [
   ['rejects duplicate review', /REVIEW_ALREADY_SUBMITTED/.test(route)],
   ['updates store rating inside transaction', /tx\.update\(stores\)/.test(route)],
   ['limits and trims comment', /\.trim\(\)\.slice\(0, 300\)/.test(route)],
+  ['tracking endpoint returns whether the order already has a review', /reviewSubmitted: Boolean\(existingReview\)/.test(source)],
+  ['tracking UI restores submitted review state after reload', /setReviewSent\(Boolean\(json\.reviewSubmitted\)\)/.test(trackingPage)],
 ];
 for (const [name, ok] of checks) console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`);
 const failed = checks.filter(([, ok]) => !ok).length;

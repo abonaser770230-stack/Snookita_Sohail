@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 const routes = fs.readFileSync('src/server/routes.ts', 'utf8');
+const bot = fs.readFileSync('src/server/botEngine.ts', 'utf8');
 const cases = [
   { name: 'category delete route', path: '/api/merchant/store/:storeId/categories/:categoryId', table: 'categories', ownerPermission: 'canManageCategories' },
   { name: 'product delete route', path: '/api/merchant/store/:storeId/products/:productId', table: 'products', ownerPermission: 'canManageProducts' },
@@ -31,5 +32,14 @@ const patchChecks = [
   ['product PATCH cannot reactivate a product under an inactive category', /if \(b\.isActive === true\)[\s\S]*?eq\(categories\.id, categoryIdToActivate\)[\s\S]*?eq\(categories\.isActive, true\)/.test(routes)],
 ];
 for (const [label, ok] of patchChecks) { console.log(`${ok ? 'PASS' : 'FAIL'} category PATCH: ${label}`); if (!ok) failed = true; }
+const botProductStart = bot.indexOf('const pricedProducts = rawProducts');
+const botProductEnd = bot.indexOf('const nonEmptyCategoryIds', botProductStart);
+const botProductPipeline = botProductStart >= 0 && botProductEnd > botProductStart
+  ? bot.slice(botProductStart, botProductEnd)
+  : '';
+const botCheck = /activeCategoryIds\.has\(product\.categoryId\)/.test(botProductPipeline)
+  && bot.indexOf('const activeCategoryIds = new Set(rawCats.map((category) => category.id))') < botProductStart;
+console.log(`${botCheck ? 'PASS' : 'FAIL'} bot excludes products whose category is inactive before matching or rendering`);
+if (!botCheck) failed = true;
 if (failed) process.exit(1);
-console.log('Catalog deactivation checks: 17/17 passed');
+console.log('Catalog deactivation checks: 18/18 passed');

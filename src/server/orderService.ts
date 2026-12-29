@@ -626,7 +626,9 @@ export async function updateOrderStatusTransaction(params: {
     targetType: 'order',
     targetId: updatedOrder.orderNumber,
     details: `تغيير حالة الطلب #${updatedOrder.orderNumber} إلى ${params.newStatus}${params.note?.trim() ? ` — السبب: ${params.note.trim()}` : ''}`,
-  }).catch(() => {});
+  }).catch((auditError) => {
+    console.error('Order status committed but audit logging failed:', updatedOrder.orderNumber, auditError);
+  });
 
   await notifyCustomerStatusChange({
     storeId: updatedOrder.storeId,
