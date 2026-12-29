@@ -2,7 +2,6 @@ import { and, desc, eq, lt, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import { ensureOrdersClientRequestIdColumnSafe } from './dbBootstrap.ts';
 import {
-  categories,
   coupons,
   customers,
   notifications,
