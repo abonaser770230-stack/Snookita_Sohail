@@ -27,6 +27,7 @@ export interface CatalogCategoryItem {
   name: string;
   emoji: string;
   sortOrder?: number;
+  isActive?: boolean;
 }
 
 export interface CatalogProductItem {
@@ -60,10 +61,16 @@ export const CatalogHierarchyManager: React.FC<CatalogHierarchyManagerProps> = (
   onRefresh,
   onToast,
 }) => {
-  const level1Sections = useMemo(() => categories.filter(isLevel1), [categories]);
-  const level2Groups = useMemo(
-    () => categories.filter((c) => Boolean(c.parentId) || Number(c.level || 1) === 2),
+  // Retired categories stay in the database for historical integrity but are
+  // excluded from the active catalog editor and all new product assignments.
+  const activeCategories = useMemo(
+    () => categories.filter((category) => category.isActive !== false),
     [categories],
+  );
+  const level1Sections = useMemo(() => activeCategories.filter(isLevel1), [activeCategories]);
+  const level2Groups = useMemo(
+    () => activeCategories.filter((c) => Boolean(c.parentId) || Number(c.level || 1) === 2),
+    [activeCategories],
   );
 
   const [selectedSectionId, setSelectedSectionId] = useState<number | null>(null);
@@ -306,7 +313,7 @@ export const CatalogHierarchyManager: React.FC<CatalogHierarchyManagerProps> = (
     setProdDesc('');
     setProdImg('');
     setProdThumb('');
-    const targetId = selectedGroupId || selectedSectionId || categories[0]?.id || '';
+    const targetId = selectedGroupId || selectedSectionId || activeCategories[0]?.id || '';
     setProdGroupId(targetId ? String(targetId) : '');
     setShowProdForm(true);
     setCatModalMode(null);
