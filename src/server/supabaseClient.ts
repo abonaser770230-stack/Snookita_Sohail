@@ -637,7 +637,7 @@ export async function syncCategoryToSupabase(row: {
       emoji: String(row.emoji || '🛒'),
       sort_order: Math.floor(Number(row.sortOrder || 0)),
       is_active: row.isActive !== false,
-      created_at: row.createdAt ? new Date(row.createdAt).toISOString() : new Date().toISOString(),
+      ...(row.createdAt ? { created_at: new Date(row.createdAt).toISOString() } : {}),
     },
     'id',
   );
