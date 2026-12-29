@@ -46,6 +46,7 @@ const categoryChainChecks = [
   ['shared category ancestry validator requires a valid root', categoryChainHelper.includes('BOOL_OR(parent_id IS NULL)')],
   ['product creation validates the complete category ancestry', createProductStart >= 0 && routes.indexOf('isCategoryAncestorChainActive(storeId, resolvedCatId)', createProductStart) > createProductStart],
   ['product category reassignment validates the complete category ancestry', updateProductStart >= 0 && routes.indexOf('isCategoryAncestorChainActive(storeId, candCatId)', updateProductStart) > updateProductStart],
+  ['public category attributes require a valid active ancestor chain', /api\/store\/:identifier\/category\/:categoryId\/attributes[\s\S]*?isCategoryAncestorChainActive\(store\.id, categoryId\)/.test(routes)],
 ];
 for (const [label, ok] of categoryChainChecks) { console.log(`${ok ? 'PASS' : 'FAIL'} category ancestry: ${label}`); if (!ok) failed = true; }
 
