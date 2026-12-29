@@ -519,7 +519,13 @@ async function processIncomingMessageInternal(
   const cartLineKey = (item: Pick<CartItemJson, 'productId' | 'variantId'>) =>
     `${item.productId}_${item.variantId || 0}`;
 
+  // A product must belong to an active category to be visible in any bot channel.
+  // Filtering only the category menu is insufficient: free-text matching and stale
+  // cart callbacks also consume pricedProducts.
+  const rawCats = await loadCategoriesSafeForBot(store.id);
+  const activeCategoryIds = new Set(rawCats.map((category) => category.id));
   const pricedProducts = rawProducts
+    .filter((product) => activeCategoryIds.has(product.categoryId))
     .filter((p) => {
       const pVars = varsByProdId.get(p.id) || [];
       return Number(p.price || 0) > 0 || pVars.some((v) => Number(v.price || 0) > 0);
@@ -535,7 +541,6 @@ async function processIncomingMessageInternal(
     });
 
   const nonEmptyCategoryIds = new Set(pricedProducts.map((p) => p.categoryId));
-  const rawCats = await loadCategoriesSafeForBot(store.id);
   const storeCats = rawCats.filter((c) => nonEmptyCategoryIds.has(c.id));
 
   const storeHeroImage = store.coverUrl || store.logoUrl || storeCats[0]?.imageUrl || '';
