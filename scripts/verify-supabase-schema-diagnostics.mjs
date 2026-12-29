@@ -8,6 +8,8 @@ const checks = [
   ['permission failures are not reported as missing tables', /resp\.status === 401 \|\| resp\.status === 403/.test(source) && /state = 'inaccessible'/.test(source)],
   ['network and unexpected probe failures are marked as errors', /state: 'error',\s*httpStatus: 0/.test(source)],
   ['existing boolean field remains available for compatibility', /exists: false,\s*state,/.test(source)],
+  ['store sync omits owner_account_id when caller leaves ownership unspecified', /if \(row\.ownerAccountId !== undefined\) \{\s*payload\.owner_account_id = toBigIntId\(row\.ownerAccountId\);\s*\}/.test(source)],
+  ['explicit owner unlink remains distinct from omitted owner', /payload\.owner_account_id != null/.test(source)],
 ];
 let failed = false;
 for (const [label, passed] of checks) {
