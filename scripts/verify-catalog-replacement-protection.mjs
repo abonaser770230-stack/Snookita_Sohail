@@ -15,6 +15,8 @@ const categoryDeleteEnd = routes.indexOf('\\n  );', categoryDeleteStart);
 assert.notEqual(categoryDeleteEnd, -1, 'merchant category delete route closes');
 const categoryDeleteRoute = routes.slice(categoryDeleteStart, categoryDeleteEnd + 5);
 assert.match(route, /b\.mode === 'replace'/, 'replace mode is explicitly supported');
+assert.match(route, /retiredProducts = await tx\.update\(products\)[\s\S]*?\.returning\(\)/, 'replace captures retired product rows for external mirror sync');
+assert.match(route, /retiredProducts\.map\(\(product\) => syncProductToSupabase[\s\S]*?isActive: false/, 'replace propagates retired product availability to external mirror');
 assert.match(route, /db\.transaction\(async \(tx\) => \{[\s\S]*?tx\.update\(products\)[\s\S]*?isActive: false[\s\S]*?tx\.update\(categories\)[\s\S]*?isActive: false[\s\S]*?applySectorTemplate3Level\(storeId, sectorKey, tx\)/, 'replace retires old catalog rows and reseeds atomically without deleting history');
 assert.doesNotMatch(route, /tx\.delete\(categories\)/, 'replace does not cascade-delete catalog history');
 assert.match(categoryDeleteRoute, /CATEGORY_DEACTIVATED/, 'category removal is recorded as deactivation');
