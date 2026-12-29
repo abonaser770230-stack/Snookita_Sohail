@@ -2084,12 +2084,36 @@ export function registerRoutes(app: Express): void {
       categoryCols.has('store_id') &&
       categoryCols.has('is_active')
     ) {
-      whereParts.push(`EXISTS (
-        SELECT 1 FROM public.categories c
-        WHERE c.id = products.category_id
-          AND c.store_id = products.store_id
-          AND COALESCE(c.is_active, TRUE) = TRUE
-      )`);
+      if (categoryCols.has('parent_id')) {
+        // A product is visible only when its own category and every ancestor are active.
+        // UNION (not UNION ALL) also makes this safe against accidental parent cycles.
+        whereParts.push(`EXISTS (
+          WITH RECURSIVE category_ancestors AS (
+            SELECT c.id, c.parent_id, c.store_id, c.is_active
+            FROM public.categories c
+            WHERE c.id = products.category_id
+              AND c.store_id = products.store_id
+            UNION
+            SELECT parent.id, parent.parent_id, parent.store_id, parent.is_active
+            FROM public.categories parent
+            INNER JOIN category_ancestors child
+              ON parent.id = child.parent_id
+             AND parent.store_id = child.store_id
+          )
+          SELECT 1
+          FROM category_ancestors
+          HAVING COUNT(*) FILTER (WHERE id = products.category_id) = 1
+            AND COUNT(*) FILTER (WHERE COALESCE(is_active, TRUE) = FALSE) = 0
+        )`);
+      } else {
+        // Compatibility with older schemas that do not yet expose category hierarchy.
+        whereParts.push(`EXISTS (
+          SELECT 1 FROM public.categories c
+          WHERE c.id = products.category_id
+            AND c.store_id = products.store_id
+            AND COALESCE(c.is_active, TRUE) = TRUE
+        )`);
+      }
     }
     const whereClause = whereParts.length > 0 ? `WHERE ${whereParts.join(' AND ')}` : '';
     const orderClause = cols.has('is_featured') ? 'ORDER BY is_featured DESC, id ASC' : 'ORDER BY id ASC';
