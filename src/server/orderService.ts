@@ -199,10 +199,14 @@ export async function createOrderTransaction(input: CreateOrderInput) {
             ON parent.id = child.parent_id
            AND parent.store_id = child.store_id
         )
-        SELECT id, is_active FROM category_ancestors
+        SELECT id, parent_id, is_active FROM category_ancestors
       `);
-      const categoryChain = categoryChainResult.rows as Array<{ id: number | string; is_active: boolean }>;
-      if (categoryChain.length === 0 || categoryChain.some((category) => !category.is_active)) {
+      const categoryChain = categoryChainResult.rows as Array<{ id: number | string; parent_id: number | string | null; is_active: boolean | null }>;
+      const categoryChainIds = new Set(categoryChain.map((category) => Number(category.id)));
+      const hasMissingAncestor = categoryChain.some(
+        (category) => category.parent_id !== null && !categoryChainIds.has(Number(category.parent_id)),
+      );
+      if (categoryChain.length === 0 || hasMissingAncestor || categoryChain.some((category) => category.is_active === false)) {
         throw new Error(`القسم الخاص بالصنف "${prod.name}" أو أحد أقسامه الرئيسية غير متوفر حالياً`);
       }
       const reqVariantId =
