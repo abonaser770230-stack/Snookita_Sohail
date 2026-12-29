@@ -4602,14 +4602,20 @@ export function registerRoutes(app: Express): void {
           await db
             .update(productVariants)
             .set({ isActive: false })
-            .where(inArray(productVariants.id, toDeactivate));
+            .where(and(
+              eq(productVariants.productId, prod.id),
+              eq(productVariants.storeId, storeId),
+              inArray(productVariants.id, toDeactivate),
+            ));
         }
 
         if (savedVariants.length > 0) {
           const minPrice = Math.min(...savedVariants.map((v) => v.price));
           const currentPrice = Number(prod.price || 0);
           if (canEditVariantPrices && currentPrice <= 0) {
-            await db.update(products).set({ price: String(minPrice) }).where(eq(products.id, prod.id));
+            await db.update(products)
+              .set({ price: String(minPrice) })
+              .where(and(eq(products.id, prod.id), eq(products.storeId, storeId)));
           }
         }
 
