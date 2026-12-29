@@ -541,7 +541,8 @@ export async function updateOrderStatusTransaction(params: {
         return sum + lineProfit;
       }, 0);
       computedProfit = itemsProfit - deliveryFeeNum;
-      paymentStatus = 'paid';
+      // Cash is collected on delivery. Wallet transfers remain pending until the merchant confirms receipt.
+      if (order.paymentMethod === 'cash') paymentStatus = 'paid';
 
       const [existingRevenue] = await tx
         .select()
