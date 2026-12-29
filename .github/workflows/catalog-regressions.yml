@@ -30,6 +30,8 @@ jobs:
         run: npm run test:catalog-protection
       - name: Catalog deactivation regression checks
         run: npm run test:catalog-deletion
+      - name: Order transaction regression checks
+        run: npm run test:orders
       - name: Variant options regression checks
         run: npm run test:variant-options
       - name: Production build
