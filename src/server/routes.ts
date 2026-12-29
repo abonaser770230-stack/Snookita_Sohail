@@ -873,6 +873,9 @@ export function registerRoutes(app: Express): void {
           storeId: c.storeId,
           name: c.name,
           emoji: c.emoji,
+          parentId: c.parentId,
+          level: c.level,
+          imageUrl: c.imageUrl,
           sortOrder: c.sortOrder,
         });
         if (r.ok) results.categories.synced++;
@@ -4180,6 +4183,9 @@ export function registerRoutes(app: Express): void {
         storeId: created.storeId,
         name: created.name,
         emoji: created.emoji,
+        parentId: created.parentId,
+        level: created.level,
+        imageUrl: created.imageUrl,
         sortOrder: created.sortOrder,
       }).catch(() => {});
 
@@ -4305,6 +4311,9 @@ export function registerRoutes(app: Express): void {
               storeId: category.storeId,
               name: category.name,
               emoji: category.emoji,
+              parentId: category.parentId,
+              level: category.level,
+              imageUrl: category.imageUrl,
               sortOrder: category.sortOrder,
               isActive: false,
             }).catch((error) => {
@@ -4350,6 +4359,9 @@ export function registerRoutes(app: Express): void {
             storeId: updated.storeId,
             name: updated.name,
             emoji: updated.emoji,
+            parentId: updated.parentId,
+            level: updated.level,
+            imageUrl: updated.imageUrl,
             sortOrder: updated.sortOrder,
             isActive: updated.isActive,
           }).catch((error) => {
@@ -4713,6 +4725,9 @@ export function registerRoutes(app: Express): void {
             storeId: category.storeId,
             name: category.name,
             emoji: category.emoji,
+            parentId: category.parentId,
+            level: category.level,
+            imageUrl: category.imageUrl,
             sortOrder: category.sortOrder,
             isActive: false,
           }).catch((error) => {
@@ -4824,6 +4839,9 @@ export function registerRoutes(app: Express): void {
             storeId: category.storeId,
             name: category.name,
             emoji: category.emoji,
+            parentId: category.parentId,
+            level: category.level,
+            imageUrl: category.imageUrl,
             sortOrder: category.sortOrder,
             isActive: false,
           }).catch((error) => {
@@ -4834,6 +4852,9 @@ export function registerRoutes(app: Express): void {
             storeId: category.storeId,
             name: category.name,
             emoji: category.emoji,
+            parentId: category.parentId,
+            level: category.level,
+            imageUrl: category.imageUrl,
             sortOrder: category.sortOrder,
             isActive: true,
           }).catch((error) => {
