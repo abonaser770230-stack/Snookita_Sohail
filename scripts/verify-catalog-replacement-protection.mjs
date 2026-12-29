@@ -39,7 +39,7 @@ assert.match(hierarchyUi, /activeCategories = useMemo[\s\S]*?category\.isActive 
 assert.match(quickViewsUi, /activeCategories = useMemo[\s\S]*?category\.isActive !== false/, 'quick views exclude retired categories');
 assert.match(quickViewsUi, /product\.isActive !== false && catById\.has\(product\.categoryId\)/, 'quick views exclude inactive products and products under retired categories');
 assert.match(routes, /eq\(categories\.id, resolvedCatId\)[\s\S]*?eq\(categories\.isActive, true\)/, 'new products cannot be assigned to retired categories');
-assert.match(routes, /async function loadProductsSafeForStorefront[\s\S]*?EXISTS \([\s\S]*?c\.id = products\.category_id[\s\S]*?COALESCE\(c\.is_active, TRUE\) = TRUE/, 'storefront feed excludes products under inactive categories');
+assert.match(routes, /async function loadProductsSafeForStorefront[\s\S]*?WITH RECURSIVE category_ancestors AS[\s\S]*?parent\.id = child\.parent_id[\s\S]*?COUNT\(\*\) FILTER \(WHERE COALESCE\(is_active, TRUE\) = FALSE\) = 0/, 'storefront feed excludes products under any inactive category ancestor');
 assert.match(routes, /eq\(categories\.id, candCatId\)[\s\S]*?eq\(categories\.isActive, true\)/, 'product moves cannot target retired categories');
 assert.match(routes, /eq\(categories\.id, pid\)[\s\S]*?eq\(categories\.isActive, true\)/, 'category moves cannot target retired parents');
 assert.match(route, /activeCategories\.map\(\(category\) => syncCategoryToSupabase/, 'template categories are mirrored to Supabase');
