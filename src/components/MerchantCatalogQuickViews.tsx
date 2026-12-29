@@ -237,9 +237,12 @@ export const MerchantCatalogQuickViews: React.FC<MerchantCatalogQuickViewsProps>
   }, [products, localUnitOverrides]);
 
   const filteredProducts = useMemo(() => {
+    // Products whose category has been retired are kept in storage for history,
+    // but are excluded from the active merchant catalog views.
+    const activeCatalogProducts = enrichedProducts.filter((product) => catById.has(product.categoryId));
     let base = catFilterId
-      ? enrichedProducts.filter((p) => p.categoryId === catFilterId)
-      : enrichedProducts;
+      ? activeCatalogProducts.filter((p) => p.categoryId === catFilterId)
+      : activeCatalogProducts;
     if (normSearch) {
       base = base.filter(
         (p) =>
