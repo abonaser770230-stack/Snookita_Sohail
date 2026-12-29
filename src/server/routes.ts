@@ -6728,6 +6728,32 @@ export function registerRoutes(app: Express): void {
         details: `${actionLabel} للمتجر ${updated.name} (${updated.storeCode})`,
       });
 
+      // PostgreSQL is authoritative; mirror admin-visible store changes without
+      // turning a mirror outage into a false failure after the primary update commits.
+      try {
+        const [ownerAccount] = await db
+          .select({ id: merchantAccounts.id })
+          .from(merchantAccounts)
+          .where(eq(merchantAccounts.storeId, updated.id))
+          .limit(1);
+        const mirrorResult = await syncStoreToSupabase({
+          id: updated.id,
+          ownerAccountId: ownerAccount?.id ?? null,
+          storeCode: updated.storeCode,
+          storeType: updated.storeType,
+          name: updated.name,
+          whatsapp: updated.whatsapp || updated.ownerPhone || updated.phone,
+          emergencyLocked: updated.emergencyLocked,
+          status: updated.status,
+          createdAt: updated.createdAt,
+        });
+        if (!mirrorResult.ok) {
+          console.warn('Admin store update committed in PostgreSQL but Supabase mirror sync failed:', mirrorResult.error);
+        }
+      } catch (mirrorError) {
+        console.warn('Admin store update committed in PostgreSQL but Supabase mirror sync threw:', mirrorError);
+      }
+
       res.json({ store: updated });
     } catch (error) {
       console.error('Admin update store error:', error);
