@@ -3,6 +3,7 @@ import { db, pool } from '../db/index.ts';
 import {
   notifications,
   orders,
+  coupons,
   type CartItemJson,
 } from '../db/schema.ts';
 import { createOrderTransaction } from './orderService.ts';
@@ -1217,9 +1218,9 @@ async function processIncomingMessageInternal(
   if (input === 'checkout_start') {
     if (cart.length === 0) return renderCart();
     const nextHist = [...historyStack.slice(-5), 'cart_view'];
-    await saveCustomerState('checkout_details', cart, { ...stepData, history: nextHist });
+    await saveCustomerState('checkout_coupon', cart, { ...stepData, history: nextHist, couponCode: '', couponDiscount: 0 });
     return {
-      text: `أرسل الآن اسمك + رقم جوالك + موقعك/عنوانك في رسالة واحدة (أو اضغط زر إرسال موقعي الحالي GPS):\nمثال: أحمد محمد - 771000000 - صنعاء شارع حدة${cartRefreshNotice}`,
+      text: `هل لديك كود خصم؟ أرسله الآن، أو اكتب (بدون) للمتابعة من غير خصم.${cartRefreshNotice}`,
       allowLocationShare: true,
       buttons: [],
       navButtons: kuraimiNavBar(cartCount),
@@ -1227,6 +1228,23 @@ async function processIncomingMessageInternal(
       cartTotal: cartSubtotal,
       step: 'checkout_details',
     };
+  }
+
+  if (customer.currentStep === 'checkout_coupon') {
+    const code = /^(بدون|لا|تخطي|skip|no)$/i.test(textRaw.trim()) ? '' : textRaw.trim().toUpperCase();
+    let discount = 0;
+    if (code) {
+      const [coupon] = await db.select().from(coupons).where(and(eq(coupons.storeId, store.id), eq(coupons.code, code), eq(coupons.isActive, true))).limit(1);
+      if (!coupon) return { text: 'كود الخصم غير صالح أو موقوف. أعد إرساله أو اكتب (بدون) للمتابعة.', buttons: [], navButtons: kuraimiNavBar(cartCount), cartCount, cartTotal: cartSubtotal, step: 'checkout_coupon' };
+      const rawExpiry = String(coupon.expiresAt || '').trim();
+      const expiry = /^\\d{4}-\\d{2}-\\d{2}$/.test(rawExpiry) ? new Date(`${rawExpiry}T23:59:59.999Z`) : new Date(rawExpiry);
+      if (!Number.isFinite(expiry.getTime()) || expiry.getTime() < Date.now() || coupon.usageCount >= coupon.maxUsage) return { text: 'هذا الكوبون منتهي أو استُنفد عدد مرات استخدامه. أرسل كوداً آخر أو اكتب (بدون).', buttons: [], navButtons: kuraimiNavBar(cartCount), cartCount, cartTotal: cartSubtotal, step: 'checkout_coupon' };
+      if (cartSubtotal < Number(coupon.minOrder || 0)) return { text: `الحد الأدنى لاستخدام هذا الكوبون ${formatYER(coupon.minOrder)}. أرسل كوداً آخر أو اكتب (بدون).`, buttons: [], navButtons: kuraimiNavBar(cartCount), cartCount, cartTotal: cartSubtotal, step: 'checkout_coupon' };
+      discount = coupon.discountType === 'percent' ? Math.round(cartSubtotal * Number(coupon.discountValue) / 100) : Math.min(cartSubtotal, Number(coupon.discountValue));
+    }
+    const nextHist = [...historyStack.slice(-5), 'checkout_coupon'];
+    await saveCustomerState('checkout_details', cart, { ...stepData, history: nextHist, couponCode: code, couponDiscount: discount });
+    return { text: `${code ? `✅ تم قبول الكود مبدئياً، الخصم ${formatYER(discount)}. وسيعاد التحقق عند تأكيد الطلب.\\n` : 'حسناً، سنتابع دون كود خصم.\\n'}أرسل الآن اسمك + رقم جوالك + موقعك/عنوانك في رسالة واحدة (أو اضغط زر إرسال موقعي الحالي GPS):\\nمثال: أحمد محمد - 771000000 - صنعاء شارع حدة`, allowLocationShare: true, buttons: [], navButtons: kuraimiNavBar(cartCount), cartCount, cartTotal: cartSubtotal, step: 'checkout_details' };
   }
 
   if (customer.currentStep === 'checkout_details' && !input.startsWith('pay_method_')) {
@@ -1325,7 +1343,7 @@ async function processIncomingMessageInternal(
     const wallets = (store.walletNumbersJson || {}) as Record<string, string>;
     const merchantWalletNum =
       wallets[methodMeta.id]?.trim() || store.walletNumber || store.phone || 'غير مضاف';
-    const grandTotal = cartSubtotal + Number(store.deliveryFee || 0);
+    const grandTotal = Math.max(0, cartSubtotal - Number(stepData.couponDiscount || 0)) + Number(store.deliveryFee || 0);
 
     if (!methodMeta.isWallet) {
       // Cash order immediately placed
@@ -1344,6 +1362,7 @@ async function processIncomingMessageInternal(
             variantId: i.variantId ?? null,
           })),
           paymentMethod: 'cash',
+          couponCode: String(stepData.couponCode || ''),
           clientRequestId: botIdemKey,
         });
 
@@ -1446,6 +1465,7 @@ async function processIncomingMessageInternal(
           walletType: walletLabel,
           paymentReference: refText,
           paymentReceiptUrl: receiptUrl,
+          couponCode: String(stepData.couponCode || ''),
           clientRequestId: botWalletIdemKey,
         });
 
