@@ -309,6 +309,7 @@ export async function inspectSupabaseSchema(): Promise<{
     rowCount: number | null;
     sampleColumns: string[];
     error?: string;
+    state: 'present' | 'missing' | 'inaccessible' | 'error';
   }> = [];
 
   for (const name of candidates) {
