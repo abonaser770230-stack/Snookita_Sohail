@@ -16,6 +16,7 @@
     "test:auth-escalation": "node scripts/verify-auth-escalation-safety.mjs",
     "test:tenant-category": "node scripts/verify-category-tenant-boundary.mjs",
     "test:payment-confirm": "node scripts/verify-payment-confirm-guard.mjs",
+    "test:admin-store-toggle": "node scripts/verify-admin-store-toggle.mjs",
     "test:supabase-schema-diagnostics": "node scripts/verify-supabase-schema-diagnostics.mjs",
     "test:backup": "node scripts/verify-backup-validation.mjs",
     "test:store-delete": "node scripts/verify-store-deletion-protection.mjs",
