@@ -4375,6 +4375,21 @@ export function registerRoutes(app: Express): void {
           .select()
           .from(productVariants)
           .where(and(eq(productVariants.productId, prod.id), eq(productVariants.storeId, storeId)));
+        const [categoryAttrRows, allAttributes, storeRows] = await Promise.all([
+          db.select({ attributeId: categoryAttributes.attributeId })
+            .from(categoryAttributes)
+            .where(eq(categoryAttributes.categoryId, prod.categoryId)),
+          loadAllAttributesWithValues(),
+          db.select({ storeType: stores.storeType }).from(stores).where(eq(stores.id, storeId)).limit(1),
+        ]);
+        const allowedAttributeIds = new Set(categoryAttrRows.map((row) => row.attributeId));
+        const storeType = storeRows[0]?.storeType || '';
+        const allowedAttributeValues = new Map<string, Set<string>>();
+        for (const attribute of allAttributes) {
+          if (!allowedAttributeIds.has(attribute.id)) continue;
+          const values = filterAttrValuesForStoreType(attribute.name, storeType, attribute.values);
+          allowedAttributeValues.set(attribute.name, new Set(values.map((value) => value.value)));
+        }
         const existingById = new Map(existingVars.map((v) => [v.id, v]));
         const keptIds = new Set<number>();
 
@@ -4395,6 +4410,11 @@ export function registerRoutes(app: Express): void {
             const key = String(k).trim();
             const val = String(v).trim();
             if (!key || !val) continue;
+            const allowedValues = allowedAttributeValues.get(key);
+            if (!allowedValues || !allowedValues.has(val)) {
+              res.status(400).json({ error: `الخاصية أو القيمة غير مرتبطة بقسم الصنف: ${key} — ${val}` });
+              return;
+            }
             cleanAttrs[key] = val;
             labelParts.push(`${key}: ${val}`);
           }
