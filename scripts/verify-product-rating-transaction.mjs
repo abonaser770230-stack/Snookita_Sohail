@@ -12,7 +12,7 @@ const checks = [
   ['checks product exists in order', /orderItems\.orderId, lockedOrder\.id[\s\S]*orderItems\.productId, productId/.test(route)],
   ['checks duplicate within transaction', /productRatings\.orderId, lockedOrder\.id[\s\S]*productRatings\.productId, productId/.test(route)],
   ['inserts rating through transaction', /tx\.insert\(productRatings\)/.test(route)],
-  ['updates aggregate through transaction', /tx\.update\(stores\)/.test(route)],
+  ['does not overwrite store-level rating aggregate with product ratings', !/tx\.update\(stores\)/.test(route) && !/FROM product_ratings WHERE store_id/.test(route)],
   ['rejects duplicate with conflict response', /result\.error === 'DUPLICATE'[\s\S]*res\.status\(409\)/.test(route)],
   ['limits comment length', /\.trim\(\)\.slice\(0, 300\)/.test(route)],
 ];

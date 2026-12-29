@@ -2788,16 +2788,6 @@ export function registerRoutes(app: Express): void {
           comment: String(body.comment || '').trim().slice(0, 300),
         });
 
-        const statsRes = await tx.execute(
-          sql`SELECT AVG(rating)::numeric(3,2) AS avg_rating, COUNT(*)::int AS total_cnt FROM product_ratings WHERE store_id = ${store.id}`,
-        );
-        const row = statsRes.rows[0] as { avg_rating?: string; total_cnt?: number };
-        if (row) {
-          await tx.update(stores).set({
-            ratingAvg: row.avg_rating || '5.00',
-            ratingCount: Number(row.total_cnt || 1),
-          }).where(eq(stores.id, store.id));
-        }
         return { error: null } as const;
       });
 
