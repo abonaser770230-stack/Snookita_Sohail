@@ -1221,12 +1221,12 @@ async function processIncomingMessageInternal(
     await saveCustomerState('checkout_coupon', cart, { ...stepData, history: nextHist, couponCode: '', couponDiscount: 0 });
     return {
       text: `هل لديك كود خصم؟ أرسله الآن، أو اكتب (بدون) للمتابعة من غير خصم.${cartRefreshNotice}`,
-      allowLocationShare: true,
+      allowLocationShare: false,
       buttons: [],
       navButtons: kuraimiNavBar(cartCount),
       cartCount,
       cartTotal: cartSubtotal,
-      step: 'checkout_details',
+      step: 'checkout_coupon',
     };
   }
 
@@ -1237,14 +1237,14 @@ async function processIncomingMessageInternal(
       const [coupon] = await db.select().from(coupons).where(and(eq(coupons.storeId, store.id), eq(coupons.code, code), eq(coupons.isActive, true))).limit(1);
       if (!coupon) return { text: 'كود الخصم غير صالح أو موقوف. أعد إرساله أو اكتب (بدون) للمتابعة.', buttons: [], navButtons: kuraimiNavBar(cartCount), cartCount, cartTotal: cartSubtotal, step: 'checkout_coupon' };
       const rawExpiry = String(coupon.expiresAt || '').trim();
-      const expiry = /^\\d{4}-\\d{2}-\\d{2}$/.test(rawExpiry) ? new Date(`${rawExpiry}T23:59:59.999Z`) : new Date(rawExpiry);
+      const expiry = /^\d{4}-\d{2}-\d{2}$/.test(rawExpiry) ? new Date(`${rawExpiry}T23:59:59.999Z`) : new Date(rawExpiry);
       if (!Number.isFinite(expiry.getTime()) || expiry.getTime() < Date.now() || coupon.usageCount >= coupon.maxUsage) return { text: 'هذا الكوبون منتهي أو استُنفد عدد مرات استخدامه. أرسل كوداً آخر أو اكتب (بدون).', buttons: [], navButtons: kuraimiNavBar(cartCount), cartCount, cartTotal: cartSubtotal, step: 'checkout_coupon' };
       if (cartSubtotal < Number(coupon.minOrder || 0)) return { text: `الحد الأدنى لاستخدام هذا الكوبون ${formatYER(coupon.minOrder)}. أرسل كوداً آخر أو اكتب (بدون).`, buttons: [], navButtons: kuraimiNavBar(cartCount), cartCount, cartTotal: cartSubtotal, step: 'checkout_coupon' };
       discount = coupon.discountType === 'percent' ? Math.round(cartSubtotal * Number(coupon.discountValue) / 100) : Math.min(cartSubtotal, Number(coupon.discountValue));
     }
     const nextHist = [...historyStack.slice(-5), 'checkout_coupon'];
     await saveCustomerState('checkout_details', cart, { ...stepData, history: nextHist, couponCode: code, couponDiscount: discount });
-    return { text: `${code ? `✅ تم قبول الكود مبدئياً، الخصم ${formatYER(discount)}. وسيعاد التحقق عند تأكيد الطلب.\\n` : 'حسناً، سنتابع دون كود خصم.\\n'}أرسل الآن اسمك + رقم جوالك + موقعك/عنوانك في رسالة واحدة (أو اضغط زر إرسال موقعي الحالي GPS):\\nمثال: أحمد محمد - 771000000 - صنعاء شارع حدة`, allowLocationShare: true, buttons: [], navButtons: kuraimiNavBar(cartCount), cartCount, cartTotal: cartSubtotal, step: 'checkout_details' };
+    return { text: `${code ? `✅ تم قبول الكود مبدئياً، الخصم ${formatYER(discount)}. وسيعاد التحقق عند تأكيد الطلب.\n` : 'حسناً، سنتابع دون كود خصم.\n'}أرسل الآن اسمك + رقم جوالك + موقعك/عنوانك في رسالة واحدة (أو اضغط زر إرسال موقعي الحالي GPS):\nمثال: أحمد محمد - 771000000 - صنعاء شارع حدة`, allowLocationShare: true, buttons: [], navButtons: kuraimiNavBar(cartCount), cartCount, cartTotal: cartSubtotal, step: 'checkout_details' };
   }
 
   if (customer.currentStep === 'checkout_details' && !input.startsWith('pay_method_')) {
