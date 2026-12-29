@@ -1378,7 +1378,7 @@ export function registerRoutes(app: Express): void {
       };
       const [account] = await db.select().from(merchantAccounts)
         .where(eq(merchantAccounts.id, req.merchantSession.accountId)).limit(1);
-      if (!account || account.role !== 'owner' || !account.isActive || ['rejected', 'suspended'].includes(account.approvalStatus)) {
+      if (!account || account.role !== 'owner' || !account.isActive || account.approvalStatus !== 'approved') {
         res.status(403).json({ error: 'يجب اعتماد حساب التاجر أولاً قبل إرسال طلب المتجر' });
         return;
       }
@@ -1403,7 +1403,7 @@ export function registerRoutes(app: Express): void {
         await tx.execute(sql`SELECT pg_advisory_xact_lock(741852967)`);
         await tx.execute(sql`SELECT id FROM merchant_accounts WHERE id = ${account.id} FOR UPDATE`);
         const [locked] = await tx.select().from(merchantAccounts).where(eq(merchantAccounts.id, account.id)).limit(1);
-        if (!locked || locked.role !== 'owner' || !locked.isActive || ['rejected', 'suspended'].includes(locked.approvalStatus) || locked.storeId) {
+        if (!locked || locked.role !== 'owner' || !locked.isActive || locked.approvalStatus !== 'approved' || locked.storeId) {
           return { kind: 'denied' as const };
         }
         const [pending] = await tx.select().from(storeApplications)
