@@ -1256,6 +1256,11 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
                               <span className="font-mono-nums font-extrabold text-sm text-[#075E54] block">
                                 {formatYER(prod.price)} / {prod.unitName || 'حبة'}
                               </span>
+                              {Number.isFinite(Number(prod.oldPrice)) && Number(prod.oldPrice) > Number(prod.price) && (
+                                <span className="font-mono-nums text-xs text-[#64748B] line-through">
+                                  {formatYER(Number(prod.oldPrice))}
+                                </span>
+                              )}
                             </div>
                             {inCart ? (
                               <div className="flex items-center gap-2 bg-[#FFFFFF] border border-[#25D366] rounded-xl p-1">
@@ -1460,6 +1465,11 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
                               <span className="font-mono-nums font-extrabold text-sm text-[#075E54] block">
                                 {formatYER(prod.price)} / {prod.unitName || 'حبة'}
                               </span>
+                              {Number.isFinite(Number(prod.oldPrice)) && Number(prod.oldPrice) > Number(prod.price) && (
+                                <span className="font-mono-nums text-xs text-[#64748B] line-through">
+                                  {formatYER(Number(prod.oldPrice))}
+                                </span>
+                              )}
                             </div>
 
                             {inCart ? (
