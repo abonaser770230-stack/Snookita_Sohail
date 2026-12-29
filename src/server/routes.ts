@@ -4208,7 +4208,7 @@ export function registerRoutes(app: Express): void {
             const [parentRow] = await db
               .select()
               .from(categories)
-              .where(and(eq(categories.id, pid), eq(categories.storeId, storeId)))
+              .where(and(eq(categories.id, pid), eq(categories.storeId, storeId), eq(categories.isActive, true)))
               .limit(1);
             if (!parentRow || Number(parentRow.level || 1) !== 1) {
               res.status(400).json({ error: 'القسم الرئيسي غير موجود في متجرك' });
@@ -4743,7 +4743,7 @@ export function registerRoutes(app: Express): void {
       const [validCat] = await db
         .select({ id: categories.id })
         .from(categories)
-        .where(and(eq(categories.id, resolvedCatId), eq(categories.storeId, storeId)))
+        .where(and(eq(categories.id, resolvedCatId), eq(categories.storeId, storeId), eq(categories.isActive, true)))
         .limit(1);
       if (!validCat) {
         res.status(400).json({ error: 'القسم المختار غير موجود في متجرك' });
@@ -4976,7 +4976,7 @@ export function registerRoutes(app: Express): void {
           const [validCat] = await db
             .select({ id: categories.id })
             .from(categories)
-            .where(and(eq(categories.id, candCatId), eq(categories.storeId, storeId)))
+            .where(and(eq(categories.id, candCatId), eq(categories.storeId, storeId), eq(categories.isActive, true)))
             .limit(1);
           if (!validCat) {
             res.status(400).json({ error: 'القسم غير موجود في متجرك' });
