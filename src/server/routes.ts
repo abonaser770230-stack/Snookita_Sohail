@@ -4540,21 +4540,39 @@ export function registerRoutes(app: Express): void {
           return;
         }
 
-        // Delete the selected category. Product/order-item snapshots remain readable:
-        // order_items.product_id uses ON DELETE SET NULL and stores productName/priceAtPurchase.
+        // Archive the selected category and its children. Hard deletion would cascade
+        // into products, ratings, favorites and variants, so preserve those records.
         await db.transaction(async (tx) => {
-          await tx.delete(categories).where(and(eq(categories.storeId, storeId), or(eq(categories.id, categoryId), eq(categories.parentId, categoryId))));
+          const categoryRows = await tx
+            .select({ id: categories.id })
+            .from(categories)
+            .where(and(
+              eq(categories.storeId, storeId),
+              or(eq(categories.id, categoryId), eq(categories.parentId, categoryId)),
+            ));
+          const categoryIds = categoryRows.map((row) => row.id);
+          if (categoryIds.length > 0) {
+            await tx.update(products)
+              .set({ isActive: false })
+              .where(and(eq(products.storeId, storeId), inArray(products.categoryId, categoryIds)));
+          }
+          await tx.update(categories)
+            .set({ isActive: false })
+            .where(and(
+              eq(categories.storeId, storeId),
+              or(eq(categories.id, categoryId), eq(categories.parentId, categoryId)),
+            ));
         });
         await syncAuditToMerchantWhatsApp({
           storeId,
           actorIdentifier: access.actor,
           actorRole: access.isSuperAdmin ? 'super_admin' : 'owner',
-          action: 'CATEGORY_DELETED',
+          action: 'CATEGORY_DEACTIVATED',
           targetType: 'category',
           targetId: categoryId,
-          details: `حذف القسم: ${existing.name}`,
+          details: `تعطيل القسم: ${existing.name}`,
         });
-        res.json({ ok: true, message: 'تم حذف القسم والبيانات التابعة له' });
+        res.json({ ok: true, message: 'تم إخفاء القسم وأصنافه مع الحفاظ على السجلات السابقة' });
       } catch (error) {
         console.error('Delete category error:', error);
         res.status(500).json({ error: 'تعذر الحذف حالياً' });
@@ -4586,9 +4604,15 @@ export function registerRoutes(app: Express): void {
             res.status(403).json({ error: 'استبدال كتالوج المتجر متاح للمالك فقط' });
             return;
           }
-          // Delete and reseed atomically. Historical order item snapshots remain readable.
+          // Retire the previous catalog instead of deleting it. Product ratings,
+          // favorites, variants and order history must remain linked to their original rows.
           stats = await db.transaction(async (tx) => {
-            await tx.delete(categories).where(eq(categories.storeId, storeId));
+            await tx.update(products)
+              .set({ isActive: false })
+              .where(eq(products.storeId, storeId));
+            await tx.update(categories)
+              .set({ isActive: false })
+              .where(eq(categories.storeId, storeId));
             return applySectorTemplate3Level(storeId, sectorKey, tx);
           });
         } else {
