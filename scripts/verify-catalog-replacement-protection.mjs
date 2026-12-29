@@ -22,7 +22,7 @@ assert.match(route, /retiredProducts\.map\(\(product\) => syncProductToSupabase[
 assert.match(route, /db\.transaction\(async \(tx\) => \{[\s\S]*?tx\.update\(products\)[\s\S]*?isActive: false[\s\S]*?tx\.update\(categories\)[\s\S]*?isActive: false[\s\S]*?applySectorTemplate3Level\(storeId, sectorKey, tx\)/, 'replace retires old catalog rows and reseeds atomically without deleting history');
 assert.doesNotMatch(route, /tx\.delete\(categories\)/, 'replace does not cascade-delete catalog history');
 assert.match(categoryDeleteRoute, /CATEGORY_DEACTIVATED/, 'category removal is recorded as deactivation');
-assert.match(categoryDeleteRoute, /inArray\(products\.categoryId, categoryIds\)/, 'category deactivation also hides products without deleting linked records');
+assert.match(categoryDeleteRoute, /inArray\(products\.categoryId, ids\)/, 'category deactivation also hides products without deleting linked records');
 assert.match(seed, /executor: Pick<typeof db, 'select' \| 'insert'> = db/, 'template helper accepts transaction executor');
 assert.match(seed, /const existingCats = await executor[\s\S]*?const existingProds = await executor/, 'template reads run through transaction executor');
 assert.match(seed, /const \[insertedL2\] = await executor[\s\S]*?\.insert\(categories\)/, 'level-two category inserts use the same transaction executor');
