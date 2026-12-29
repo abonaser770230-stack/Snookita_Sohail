@@ -136,11 +136,11 @@ export async function applySectorTemplate3Level(
   const existingCats = await executor
     .select()
     .from(categories)
-    .where(eq(categories.storeId, storeId));
+    .where(and(eq(categories.storeId, storeId), eq(categories.isActive, true)));
   const existingProds = await executor
     .select({ categoryId: products.categoryId, name: products.name })
     .from(products)
-    .where(eq(products.storeId, storeId));
+    .where(and(eq(products.storeId, storeId), eq(products.isActive, true)));
 
   const l1ByName = new Map<string, number>();
   const l2ByKey = new Map<string, number>();
