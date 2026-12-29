@@ -52,6 +52,7 @@ interface OrderResponse {
     quantity: number;
   }>;
   ratedProductIds?: number[];
+  reviewSubmitted?: boolean;
 }
 
 const TIMELINE_STEPS = ['received', 'preparing', 'on_the_way', 'delivered'] as const;
@@ -96,6 +97,7 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({ orderNumber, onN
       }
       setPrevStatus(json.order.status);
       setData(json);
+      setReviewSent(Boolean(json.reviewSubmitted));
       if (Array.isArray(json.ratedProductIds)) {
         setRatedIds(json.ratedProductIds);
       }
