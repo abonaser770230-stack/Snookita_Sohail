@@ -616,7 +616,6 @@ export async function syncStoreToSupabase(row: {
   const storeCode = String(row.storeCode || `STR-${String(id).padStart(3, '0')}`).trim();
   const payload: Record<string, unknown> = {
     id,
-    owner_account_id: toBigIntId(row.ownerAccountId),
     store_code: storeCode,
     store_type: String(row.storeType || 'grocery').trim() || 'grocery',
     name: String(row.name || '').trim(),
@@ -625,13 +624,19 @@ export async function syncStoreToSupabase(row: {
     status: toAllowedStoreStatus(row.status),
     created_at: row.createdAt ? new Date(row.createdAt).toISOString() : new Date().toISOString(),
   };
+  // Undefined means the caller did not supply ownership; omit the column so a
+  // settings-only upsert cannot clear the existing Supabase owner relationship.
+  // Explicit null remains available for intentional owner unlinking.
+  if (row.ownerAccountId !== undefined) {
+    payload.owner_account_id = toBigIntId(row.ownerAccountId);
+  }
   let res = await upsertSupabaseTable('stores', payload, 'id');
   if (!res.ok && res.error?.includes('23505')) {
     const { id: _ignoreId, ...byCode } = payload;
     void _ignoreId;
     res = await upsertSupabaseTable('stores', byCode, 'store_code');
   }
-  if (!res.ok && res.error?.includes('23503') && payload.owner_account_id !== null) {
+  if (!res.ok && res.error?.includes('23503') && payload.owner_account_id != null) {
     // Fallback if owner's local id was merged by UNIQUE(phone) in Supabase
     res = await upsertSupabaseTable('stores', { ...payload, owner_account_id: null }, 'id');
   }
