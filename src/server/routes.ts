@@ -4067,6 +4067,11 @@ export function registerRoutes(app: Express): void {
             }
           : null;
 
+        if (!updated) {
+          res.status(409).json({ error: 'لم يتم تأكيد الحوالة: الطلب غير موجود أو غير مؤهل للتأكيد أو سبق تأكيده.' });
+          return;
+        }
+
         if (updated) {
           await syncAuditToMerchantWhatsApp({
             storeId,
