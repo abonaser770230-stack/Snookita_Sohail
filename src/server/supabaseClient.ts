@@ -505,15 +505,29 @@ export async function deleteSupabaseById(table: string, id: unknown): Promise<Su
   try {
     const resp = await fetch(`${url}/rest/v1/${encodeURIComponent(table)}?id=eq.${numericId}`, {
       method: 'DELETE',
-      headers: buildSupabaseHeaders(anonKey),
+      headers: buildSupabaseHeaders(anonKey, { Prefer: 'return=representation' }),
     });
+    const raw = await resp.text().catch(() => '');
     if (!resp.ok) {
-      const raw = await resp.text().catch(() => '');
       return {
         ok: false,
         table,
         id: numericId,
         error: `Supabase DELETE ${table} HTTP ${resp.status}: ${sanitizeSupabaseText(raw)}`,
+      };
+    }
+    let deletedRows: unknown = [];
+    try {
+      deletedRows = JSON.parse(raw || '[]');
+    } catch {
+      deletedRows = [];
+    }
+    if (!Array.isArray(deletedRows) || deletedRows.length === 0) {
+      return {
+        ok: false,
+        table,
+        id: numericId,
+        error: `Supabase DELETE ${table} matched no rows for id ${numericId}`,
       };
     }
     return { ok: true, table, id: numericId };
