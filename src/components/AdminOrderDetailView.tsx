@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -10,6 +10,7 @@ import {
   Truck,
   XCircle,
 } from 'lucide-react';
+import { authFetch } from '../lib/firebase.ts';
 import { formatYER, formatYemenDateTime } from '../shared/catalogData.ts';
 import type { AdminDetailOrder } from './AdminStoreDetailView.tsx';
 
@@ -46,6 +47,34 @@ export const AdminOrderDetailView: React.FC<AdminOrderDetailViewProps> = ({
 }) => {
   const items = Array.isArray(order.items) ? order.items : [];
   const storeId = Number(order.storeId || 0);
+  const [paymentStatus, setPaymentStatus] = useState(order.paymentStatus || 'pending');
+  const [confirmingPayment, setConfirmingPayment] = useState(false);
+  const [paymentMessage, setPaymentMessage] = useState('');
+
+  useEffect(() => {
+    setPaymentStatus(order.paymentStatus || 'pending');
+    setPaymentMessage('');
+  }, [order.id, order.paymentStatus]);
+
+  const handleConfirmPayment = async () => {
+    if (!storeId || confirmingPayment || paymentStatus === 'paid') return;
+    setConfirmingPayment(true);
+    setPaymentMessage('');
+    try {
+      const res = await authFetch(`/api/merchant/store/${storeId}/orders/${order.id}/payment-confirm`, { method: 'POST' });
+      const json = await res.json().catch(() => ({})) as { error?: string; message?: string; order?: { paymentStatus?: string } | null };
+      if (!res.ok || !json.order) {
+        setPaymentMessage(json.error || 'تعذر تأكيد استلام الحوالة');
+        return;
+      }
+      setPaymentStatus(json.order.paymentStatus || 'paid');
+      setPaymentMessage(json.message || 'تم تأكيد استلام الحوالة');
+    } catch {
+      setPaymentMessage('تعذر الاتصال بالخادم أثناء تأكيد الحوالة');
+    } finally {
+      setConfirmingPayment(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -125,6 +154,24 @@ export const AdminOrderDetailView: React.FC<AdminOrderDetailViewProps> = ({
               >
                 عرض صورة إشعار الدفع
               </a>
+            )}
+            {order.paymentMethod === 'wallet' && (
+              <div className="pt-2 space-y-2">
+                <p className="font-extrabold text-[#075E54]">
+                  حالة الدفع: {paymentStatus === 'paid' ? 'تم تأكيد الاستلام' : 'بانتظار تأكيد التاجر'}
+                </p>
+                {paymentStatus !== 'paid' && order.status !== 'rejected' && (
+                  <button
+                    type="button"
+                    disabled={confirmingPayment}
+                    onClick={() => void handleConfirmPayment()}
+                    className="min-h-[40px] px-4 py-2 rounded-xl bg-[#075E54] hover:bg-[#054A42] text-white text-xs font-extrabold disabled:opacity-60"
+                  >
+                    {confirmingPayment ? 'جارٍ تأكيد الحوالة...' : 'تأكيد استلام الحوالة'}
+                  </button>
+                )}
+                {paymentMessage && <p role="status" className="text-xs font-bold text-[#075E54]">{paymentMessage}</p>}
+              </div>
             )}
           </div>
 
