@@ -687,11 +687,16 @@ export async function syncProductToSupabase(row: {
   id: number;
   storeId: number;
   categoryId: number;
+  templateId?: number | null;
+  unitId?: number | null;
+  unitName?: string | null;
   name: string;
+  emoji?: string | null;
   description?: string | null;
   price?: number | string | null;
   oldPrice?: number | string | null;
   imageUrl?: string | null;
+  thumbUrl?: string | null;
   isActive?: boolean | null;
   isFeatured?: boolean | null;
   createdAt?: Date | string | null;
@@ -713,11 +718,16 @@ export async function syncProductToSupabase(row: {
       id,
       store_id: storeId,
       category_id: categoryId,
+      template_id: toBigIntId(row.templateId),
+      unit_id: toBigIntId(row.unitId),
+      unit_name: String(row.unitName || 'حبة').trim() || 'حبة',
       name: String(row.name || '').trim(),
+      emoji: String(row.emoji || '📦'),
       description: String(row.description || '').trim(),
       price: Number.isFinite(priceNum) ? priceNum : 0,
       old_price: oldPriceNum !== null && Number.isFinite(oldPriceNum) ? oldPriceNum : null,
       image_url: String(row.imageUrl || '').trim(),
+      thumb_url: String(row.thumbUrl || row.imageUrl || '').trim(),
       is_active: row.isActive !== false,
       is_featured: Boolean(row.isFeatured),
       created_at: row.createdAt ? new Date(row.createdAt).toISOString() : new Date().toISOString(),
