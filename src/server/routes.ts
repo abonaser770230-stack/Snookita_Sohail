@@ -4574,26 +4574,32 @@ export function registerRoutes(app: Express): void {
         // Archive the selected category and its children. Hard deletion would cascade
         // into products, ratings, favorites and variants, so preserve those records.
         const archivedProducts = await db.transaction(async (tx) => {
-          const categoryRows = await tx
-            .select({ id: categories.id })
+          const storeCategoryRows = await tx
+            .select({ id: categories.id, parentId: categories.parentId })
             .from(categories)
-            .where(and(
-              eq(categories.storeId, storeId),
-              or(eq(categories.id, categoryId), eq(categories.parentId, categoryId)),
-            ));
-          const categoryIds = categoryRows.map((row) => row.id);
-          const archived = categoryIds.length > 0
-            ? await tx.update(products)
-                .set({ isActive: false })
-                .where(and(eq(products.storeId, storeId), inArray(products.categoryId, categoryIds)))
-                .returning()
-            : [];
+            .where(eq(categories.storeId, storeId));
+          // Archive the complete descendant tree, not only direct children.
+          // Catalogs may contain three levels, and leaving a grandchild active
+          // would expose products whose ancestor category has been retired.
+          const categoryIds = new Set<number>([categoryId]);
+          let changed = true;
+          while (changed) {
+            changed = false;
+            for (const row of storeCategoryRows) {
+              if (row.parentId !== null && categoryIds.has(row.parentId) && !categoryIds.has(row.id)) {
+                categoryIds.add(row.id);
+                changed = true;
+              }
+            }
+          }
+          const ids = Array.from(categoryIds);
+          const archived = await tx.update(products)
+            .set({ isActive: false })
+            .where(and(eq(products.storeId, storeId), inArray(products.categoryId, ids)))
+            .returning();
           await tx.update(categories)
             .set({ isActive: false })
-            .where(and(
-              eq(categories.storeId, storeId),
-              or(eq(categories.id, categoryId), eq(categories.parentId, categoryId)),
-            ));
+            .where(and(eq(categories.storeId, storeId), inArray(categories.id, ids)));
           return archived;
         });
         await Promise.all(archivedProducts.map((product) => syncProductToSupabase({
