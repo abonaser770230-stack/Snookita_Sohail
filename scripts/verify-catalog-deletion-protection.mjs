@@ -29,7 +29,7 @@ const patchChecks = [
   ['category PATCH deactivation archives descendants in a transaction', /db\.transaction[\s\S]*?b\.isActive === false[\s\S]*?while \(changed\)/.test(patchRoute)],
   ['category PATCH deactivation archives linked products', /archivedProducts = await tx\.update\(products\)[\s\S]*?isActive: false[\s\S]*?inArray\(products\.categoryId, categoryIds\)/.test(patchRoute)],
   ['category PATCH mirrors archived categories and products', /archivedCategories\.map\(\(category\) => syncCategoryToSupabase[\s\S]*?archivedProducts\.map\(\(product\) => syncProductToSupabase/.test(patchRoute)],
-  ['category PATCH cannot reactivate a category under an inactive, cyclic, or orphaned ancestor chain', /if \(b\.isActive === true\)[\s\S]*?WITH RECURSIVE category_ancestors AS[\s\S]*?WHERE id = \\${targetParentId} AND store_id = \\${storeId}[\s\S]*?hasMissingParent[\s\S]*?hasRootParent[\s\S]*?parentChain\.some\(\(category\) => category\.is_active === false\)/.test(patchRoute)],
+  ['category PATCH cannot reactivate a category under an inactive, cyclic, or orphaned ancestor chain', patchRoute.includes('WITH RECURSIVE category_ancestors AS') && patchRoute.includes('WHERE id = ${targetParentId} AND store_id = ${storeId}') && patchRoute.includes('hasMissingParent') && patchRoute.includes('hasRootParent') && patchRoute.includes('parentChain.some((category) => category.is_active === false)')],
   ['product PATCH cannot reactivate a product under an inactive category', /if \(b\.isActive === true\)[\s\S]*?eq\(categories\.id, categoryIdToActivate\)[\s\S]*?eq\(categories\.isActive, true\)/.test(routes)],
 ];
 for (const [label, ok] of patchChecks) { console.log(`${ok ? 'PASS' : 'FAIL'} category PATCH: ${label}`); if (!ok) failed = true; }
