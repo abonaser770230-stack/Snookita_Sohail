@@ -15,7 +15,7 @@ const checks = [
   ['idempotency is rechecked inside the locked transaction', /if \(hasClientRequestIdColumn && cleanClientReqId\)[\s\S]*?tx\s*\.select\(\)[\s\S]*?eq\(orders\.clientRequestId, cleanClientReqId\)/.test(txBody)],
   ['duplicate retry returns before notifications are repeated', /if \(created\.duplicate\) return created\.order;/.test(source)],
   ['no out-of-transaction generator import/call remains', !source.includes('generateNextOrderNumber')],
-  ['order creation validates the full category ancestor chain inside the transaction', /WITH RECURSIVE category_ancestors AS[\s\S]*?WHERE id = \$\{prod\.categoryId\} AND store_id = \$\{store\.id\}[\s\S]*?SELECT id, is_active FROM category_ancestors[\s\S]*?categoryChain\.some\(\(category\) => !category\.is_active\)/.test(txBody)],
+  ['order creation rejects inactive or orphaned category ancestry inside the transaction', /WITH RECURSIVE category_ancestors AS[\s\S]*?WHERE id = \$\{prod\.categoryId\} AND store_id = \$\{store\.id\}[\s\S]*?SELECT id, parent_id, is_active FROM category_ancestors[\s\S]*?hasMissingAncestor[\s\S]*?categoryChain\.some\(\(category\) => category\.is_active === false\)/.test(txBody)],
   ['provided customer id must belong to the order store', /eq\(customers\.id, customerId\)[\s\S]*?eq\(customers\.storeId, store\.id\)/.test(txBody)],
   ['order status audit failures are logged instead of silently swallowed', /Order status committed but audit logging failed/.test(source)],
   ['delivery marks cash paid but preserves the existing wallet payment status', /if \(order\.paymentMethod === 'cash'\) paymentStatus = 'paid';/.test(source) && /let paymentStatus = order\.paymentStatus \|\| 'pending';/.test(source)],
