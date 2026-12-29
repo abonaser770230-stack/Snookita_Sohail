@@ -477,7 +477,9 @@ export const StoreAdminPage: React.FC<StoreAdminPageProps> = ({ onNavigate }) =>
 
       setOrders(incomingOrders);
       const rawProds = (json.products || []) as ProductRow[];
-      const allCats = (json.categories || []) as CategoryRow[];
+      const allCats = ((json.categories || []) as CategoryRow[]).filter(
+        (category) => category.isActive !== false,
+      );
       const nonEmptyCatIds = new Set(rawProds.map((p) => p.categoryId));
       setAllCategories(allCats);
       setCategories(allCats.filter((c) => nonEmptyCatIds.has(c.id)));
