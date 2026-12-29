@@ -206,7 +206,8 @@ export async function createOrderTransaction(input: CreateOrderInput) {
       const hasMissingAncestor = categoryChain.some(
         (category) => category.parent_id !== null && !categoryChainIds.has(Number(category.parent_id)),
       );
-      if (categoryChain.length === 0 || hasMissingAncestor || categoryChain.some((category) => category.is_active === false)) {
+      const hasRootCategory = categoryChain.some((category) => category.parent_id === null);
+      if (categoryChain.length === 0 || hasMissingAncestor || !hasRootCategory || categoryChain.some((category) => category.is_active === false)) {
         throw new Error(`القسم الخاص بالصنف "${prod.name}" أو أحد أقسامه الرئيسية غير متوفر حالياً`);
       }
       const reqVariantId =
