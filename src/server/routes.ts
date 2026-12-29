@@ -2108,6 +2108,17 @@ export function registerRoutes(app: Express): void {
               FROM category_ancestors inactive
               WHERE COALESCE(inactive.is_active, TRUE) = FALSE
             )
+            AND NOT EXISTS (
+              SELECT 1
+              FROM category_ancestors dangling
+              WHERE dangling.parent_id IS NOT NULL
+                AND NOT EXISTS (
+                  SELECT 1
+                  FROM public.categories missing_parent
+                  WHERE missing_parent.id = dangling.parent_id
+                    AND missing_parent.store_id = dangling.store_id
+                )
+            )
         )`);
       } else {
         // Compatibility with older schemas that do not yet expose category hierarchy.
@@ -3113,11 +3124,15 @@ export function registerRoutes(app: Express): void {
                ON parent.id = child.parent_id
               AND parent.store_id = child.store_id
            )
-           SELECT id, is_active FROM category_ancestors`,
+           SELECT id, parent_id, is_active FROM category_ancestors`,
           [productRow.category_id, store.id],
         );
-        const categoryChain = categoryChainResult.rows as Array<{ id: number | string; is_active: boolean | null }>;
-        if (categoryChain.length === 0 || categoryChain.some((category) => category.is_active === false)) {
+        const categoryChain = categoryChainResult.rows as Array<{ id: number | string; parent_id: number | string | null; is_active: boolean | null }>;
+        const categoryChainIds = new Set(categoryChain.map((category) => Number(category.id)));
+        const hasMissingAncestor = categoryChain.some(
+          (category) => category.parent_id !== null && !categoryChainIds.has(Number(category.parent_id)),
+        );
+        if (categoryChain.length === 0 || hasMissingAncestor || categoryChain.some((category) => category.is_active === false)) {
           res.status(404).json({ error: 'الصنف غير متوفر حالياً' });
           return;
         }
