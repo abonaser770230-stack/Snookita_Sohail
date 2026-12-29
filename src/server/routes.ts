@@ -315,6 +315,40 @@ async function getRoutesTableCols(tableName: string, skipCache = false): Promise
   return cols;
 }
 
+async function isCategoryAncestorChainActive(storeId: number, categoryId: number): Promise<boolean> {
+  const result = await pool.query<{ is_valid: boolean }>(
+    `WITH RECURSIVE category_ancestors AS (
+       SELECT id, parent_id, store_id, is_active
+       FROM public.categories
+       WHERE id = $1 AND store_id = $2
+       UNION
+       SELECT parent.id, parent.parent_id, parent.store_id, parent.is_active
+       FROM public.categories parent
+       INNER JOIN category_ancestors child
+         ON parent.id = child.parent_id
+        AND parent.store_id = child.store_id
+     )
+     SELECT
+       COUNT(*) > 0
+       AND BOOL_AND(COALESCE(is_active, TRUE))
+       AND BOOL_OR(parent_id IS NULL)
+       AND NOT EXISTS (
+         SELECT 1
+         FROM category_ancestors dangling
+         WHERE dangling.parent_id IS NOT NULL
+           AND NOT EXISTS (
+             SELECT 1
+             FROM public.categories parent
+             WHERE parent.id = dangling.parent_id
+               AND parent.store_id = dangling.store_id
+           )
+       ) AS is_valid
+     FROM category_ancestors`,
+    [categoryId, storeId],
+  );
+  return result.rows[0]?.is_valid === true;
+}
+
 async function routesTableExists(tableName: string): Promise<boolean> {
   const res = await pool.query(`SELECT to_regclass($1) AS tbl`, [`public.${tableName}`]);
   return Boolean(res.rows?.[0]?.tbl);
@@ -5077,13 +5111,8 @@ export function registerRoutes(app: Express): void {
         res.status(400).json({ error: 'اختر قسماً موجوداً داخل متجرك لإضافة الصنف' });
         return;
       }
-      const [validCat] = await db
-        .select({ id: categories.id })
-        .from(categories)
-        .where(and(eq(categories.id, resolvedCatId), eq(categories.storeId, storeId), eq(categories.isActive, true)))
-        .limit(1);
-      if (!validCat) {
-        res.status(400).json({ error: 'القسم المختار غير موجود في متجرك' });
+      if (!(await isCategoryAncestorChainActive(storeId, resolvedCatId))) {
+        res.status(400).json({ error: 'القسم المختار أو أحد أقسامه الرئيسية غير نشط أو غير صالح في متجرك' });
         return;
       }
 
@@ -5315,31 +5344,17 @@ export function registerRoutes(app: Express): void {
         let nextCategoryId: number | undefined = undefined;
         if (b.categoryId !== undefined && Number(b.categoryId) > 0) {
           const candCatId = Number(b.categoryId);
-          const [validCat] = await db
-            .select({ id: categories.id })
-            .from(categories)
-            .where(and(eq(categories.id, candCatId), eq(categories.storeId, storeId), eq(categories.isActive, true)))
-            .limit(1);
-          if (!validCat) {
-            res.status(400).json({ error: 'القسم غير موجود في متجرك' });
+          if (!(await isCategoryAncestorChainActive(storeId, candCatId))) {
+            res.status(400).json({ error: 'القسم أو أحد أقسامه الرئيسية غير نشط أو غير صالح في متجرك' });
             return;
           }
-          nextCategoryId = validCat.id;
+          nextCategoryId = candCatId;
         }
 
         if (b.isActive === true) {
           const categoryIdToActivate = nextCategoryId ?? existing.categoryId;
-          const [activeCategory] = await db
-            .select({ id: categories.id })
-            .from(categories)
-            .where(and(
-              eq(categories.id, categoryIdToActivate),
-              eq(categories.storeId, storeId),
-              eq(categories.isActive, true),
-            ))
-            .limit(1);
-          if (!activeCategory) {
-            res.status(400).json({ error: 'لا يمكن إظهار الصنف قبل تفعيل قسمه' });
+          if (!(await isCategoryAncestorChainActive(storeId, categoryIdToActivate))) {
+            res.status(400).json({ error: 'لا يمكن إظهار الصنف قبل تفعيل قسمه وجميع أقسامه الرئيسية' });
             return;
           }
         }
