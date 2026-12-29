@@ -2685,6 +2685,12 @@ export function registerRoutes(app: Express): void {
         .from(productRatings)
         .where(eq(productRatings.orderId, order.id))
         .catch(() => []);
+      const [existingReview] = await db
+        .select({ id: reviews.id })
+        .from(reviews)
+        .where(eq(reviews.orderId, order.id))
+        .limit(1)
+        .catch(() => []);
 
       res.json({
         order: {
@@ -2710,6 +2716,7 @@ export function registerRoutes(app: Express): void {
           return publicItem;
         }),
         ratedProductIds: ratedRows.map((r) => r.productId),
+        reviewSubmitted: Boolean(existingReview),
       });
     } catch (error) {
       console.error('Track order error:', error);
