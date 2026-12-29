@@ -9,4 +9,6 @@ check('status update accepts active and suspended values', patch.includes("statu
 check('turn-off control suspends store and activates emergency lock', ui.includes("status: nextStatus, emergencyLocked: nextStatus !== 'active'"));
 check('developer dashboard renders per-store start/stop controls', ui.includes('إيقاف المتجر فوراً') && ui.includes('تشغيل المتجر'));
 check('store status change is audited', patch.includes('STORE_SUSPENDED') && patch.includes('STORE_ACTIVATED'));
-console.log('Admin store toggle checks: 5/5 passed');
+check('admin store updates are mirrored to Supabase', patch.includes('syncStoreToSupabase({') && patch.includes('ownerAccountId: ownerAccount?.id ?? null') && patch.includes('updated.emergencyLocked') && patch.includes('updated.status'));
+check('Supabase mirror failure does not hide committed PostgreSQL update', patch.includes('Admin store update committed in PostgreSQL but Supabase mirror sync failed:') && patch.includes('Admin store update committed in PostgreSQL but Supabase mirror sync threw:'));
+console.log('Admin store toggle checks: 7/7 passed');
