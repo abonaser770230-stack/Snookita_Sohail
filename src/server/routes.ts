@@ -4341,6 +4341,34 @@ export function registerRoutes(app: Express): void {
           let categoryIds = [categoryId];
           let archivedProducts: Array<typeof products.$inferSelect> = [];
           let archivedCategories: Array<typeof categories.$inferSelect> = [];
+          if (b.isActive === true) {
+            const targetParentId = nextParentId !== undefined ? nextParentId : existing.parentId;
+            if (targetParentId !== null) {
+              const parentChainResult = await tx.execute(sql`
+                WITH RECURSIVE category_ancestors AS (
+                  SELECT id, parent_id, store_id, is_active
+                  FROM categories
+                  WHERE id = ${targetParentId} AND store_id = ${storeId}
+                  UNION
+                  SELECT parent.id, parent.parent_id, parent.store_id, parent.is_active
+                  FROM categories parent
+                  INNER JOIN category_ancestors child
+                    ON parent.id = child.parent_id
+                   AND parent.store_id = child.store_id
+                )
+                SELECT id, parent_id, is_active FROM category_ancestors
+              `);
+              const parentChain = parentChainResult.rows as Array<{ id: number | string; parent_id: number | string | null; is_active: boolean | null }>;
+              const parentChainIds = new Set(parentChain.map((category) => Number(category.id)));
+              const hasMissingParent = parentChain.some(
+                (category) => category.parent_id !== null && !parentChainIds.has(Number(category.parent_id)),
+              );
+              const hasRootParent = parentChain.some((category) => category.parent_id === null);
+              if (parentChain.length === 0 || hasMissingParent || !hasRootParent || parentChain.some((category) => category.is_active === false)) {
+                throw new Error('لا يمكن تفعيل القسم قبل تفعيل جميع أقسامه الرئيسية');
+              }
+            }
+          }
           if (b.isActive === false) {
             const rows = await tx.select({ id: categories.id, parentId: categories.parentId })
               .from(categories)
