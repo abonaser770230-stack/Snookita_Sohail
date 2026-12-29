@@ -3089,6 +3089,10 @@ export function registerRoutes(app: Express): void {
           res.json({ attributes: [] });
           return;
         }
+        if (!(await isCategoryAncestorChainActive(store.id, categoryId))) {
+          res.json({ attributes: [] });
+          return;
+        }
         // A category ID is global, but its attributes must only be exposed
         // through the store that owns that category. Never trust the URL store
         // identifier alone when resolving a category relation.
