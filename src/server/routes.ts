@@ -3641,9 +3641,19 @@ export function registerRoutes(app: Express): void {
       const todayExpenses = storeExpenses
         .filter((e) => e.createdAt && new Date(e.createdAt).toISOString().slice(0, 10) === todayKey)
         .reduce((sum, e) => sum + Number(e.amount || 0), 0);
-      const todayOrdersCount = storeOrders.filter(
-        (o) => o.createdAt && new Date(o.createdAt).toISOString().slice(0, 10) === todayKey,
-      ).length;
+      // The dashboard order list is intentionally capped at 100 rows; count today's orders independently.
+      const todayStart = new Date(`${todayKey}T00:00:00.000Z`);
+      const tomorrowStart = new Date(todayStart.getTime() + 24 * 60 * 60 * 1000);
+      const todayOrdersCountResult = await db.execute(sql`
+        SELECT COUNT(*)::int AS count
+        FROM orders
+        WHERE store_id = ${storeId}
+          AND created_at >= ${todayStart}
+          AND created_at < ${tomorrowStart}
+      `);
+      const todayOrdersCount = Number(
+        (todayOrdersCountResult.rows[0] as { count?: number | string } | undefined)?.count || 0,
+      );
 
       res.json({
         store: {
