@@ -13,6 +13,7 @@ const checks = [
   ['idempotency is rechecked inside the locked transaction', /if \(hasClientRequestIdColumn && cleanClientReqId\)[\s\S]*?tx\s*\.select\(\)[\s\S]*?eq\(orders\.clientRequestId, cleanClientReqId\)/.test(txBody)],
   ['duplicate retry returns before notifications are repeated', /if \(created\.duplicate\) return created\.order;/.test(source)],
   ['no out-of-transaction generator import/call remains', !source.includes('generateNextOrderNumber')],
+  ['order creation rejects products whose category is inactive or belongs to another store', /from\(categories\)[\s\S]*?eq\(categories\.id, prod\.categoryId\)[\s\S]*?eq\(categories\.storeId, store\.id\)[\s\S]*?eq\(categories\.isActive, true\)/.test(txBody)],
 ];
 let failed = false;
 for (const [label, passed] of checks) {
