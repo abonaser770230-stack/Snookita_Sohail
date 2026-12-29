@@ -391,6 +391,7 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
     const variantId = variant ? variant.id : null;
     const variantLabel = variant ? variant.label : '';
     const lineKey = `${product.id}_${variantId || 0}`;
+    setCouponCode(''); setAppliedCouponCode(''); setCouponDiscount(0); setCouponFeedback(null);
     clientRequestIdRef.current = '';
     setCart((prev) => {
       const idx = prev.findIndex((c) => c.lineKey === lineKey);
@@ -461,6 +462,7 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
   }, [pickerProduct, pickerAttrs, pickerVariants, pickerSelections]);
 
   const updateCartQty = (lineKey: string, delta: number) => {
+    setCouponCode(''); setAppliedCouponCode(''); setCouponDiscount(0); setCouponFeedback(null);
     clientRequestIdRef.current = '';
     setCart((prev) => prev.map((c) => c.lineKey === lineKey ? { ...c, quantity: Math.max(0, Math.min(999, c.quantity + delta)) } : c).filter((c) => c.quantity > 0));
   };
@@ -698,6 +700,7 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
       ].join('\n');
 
       setConfirmedOrder({ orderNumber, total: finalOrderTotal, waMessage });
+      setCouponCode(''); setAppliedCouponCode(''); setCouponDiscount(0); setCouponFeedback(null);
       clientRequestIdRef.current = '';
       setCart([]);
       showOrderToast('تم ارسال الطلب');
@@ -1604,6 +1607,7 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
                       <span className="text-[#54656F]">المجموع الفرعي</span>
                       <span className="font-mono-nums font-bold">{formatYER(subtotal)}</span>
                     </div>
+                    {couponDiscount > 0 && <div className="flex justify-between text-[#047857]"><span>خصم الكوبون ({appliedCouponCode})</span><span className="font-mono-nums font-bold">−{formatYER(couponDiscount)}</span></div>}
                     <div className="flex justify-between">
                       <span className="text-[#54656F]">التوصيل</span>
                       <span className="font-mono-nums font-bold">
