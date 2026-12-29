@@ -16,8 +16,9 @@ assert.match(categoryDeleteRoute, /CATEGORY_DEACTIVATED/, 'category removal is r
 assert.match(categoryDeleteRoute, /inArray\(products\.categoryId, categoryIds\)/, 'category deactivation also hides products without deleting linked records');
 assert.match(seed, /executor: Pick<typeof db, 'select' \| 'insert'> = db/, 'template helper accepts transaction executor');
 assert.match(seed, /const existingCats = await executor[\s\S]*?const existingProds = await executor/, 'template reads run through transaction executor');
+assert.match(seed, /const \[insertedL2\] = await executor[\s\S]*?\.insert\(categories\)/, 'level-two category inserts use the same transaction executor');
 assert.match(route, /applySectorTemplate3Level\(storeId, sectorKey\)/, 'template is reapplied after deletion');
 assert.doesNotMatch(seed, /db\.delete\(products\).*storeId/s, 'template helper does not perform unscoped deletes');
 assert.match(audit, /^-- READ-ONLY/m, 'audit SQL remains read-only');
 assert.match(audit, /product_category_cross_store/, 'audit checks product/category tenant consistency');
-console.log('Catalog replacement checks: 9/9 passed');
+console.log('Catalog replacement checks: 10/10 passed');
