@@ -5173,7 +5173,7 @@ export function registerRoutes(app: Express): void {
         .insert(products)
         .values({
           storeId,
-          categoryId: validCat.id,
+          categoryId: resolvedCatId,
           unitId: resolvedUnit.id,
           unitName: resolvedUnit.name,
           name: cleanName,
