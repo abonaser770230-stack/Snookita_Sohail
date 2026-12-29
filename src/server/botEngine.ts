@@ -550,6 +550,7 @@ async function processIncomingMessageInternal(
   const previousCartJson = JSON.stringify(cart);
   let removedCartItems = 0;
   const currentProductsById = new Map(pricedProducts.map((product) => [product.id, product]));
+  const rawProductsById = new Map(rawProducts.map((product) => [product.id, product]));
   cart = cart.flatMap((item) => {
     const product = currentProductsById.get(Number(item.productId));
     if (!product) {
@@ -563,7 +564,9 @@ async function processIncomingMessageInternal(
       removedCartItems += 1;
       return [];
     }
-    const currentPrice = variant ? Number(variant.price || 0) : Number(product.price || 0);
+    const currentPrice = variant
+      ? Number(variant.price || 0)
+      : Number(rawProductsById.get(product.id)?.price || 0);
     if (!Number.isFinite(currentPrice) || currentPrice <= 0) {
       removedCartItems += 1;
       return [];
@@ -678,7 +681,7 @@ async function processIncomingMessageInternal(
     await saveCustomerState('cart_view', currentCart, { ...stepData, history: nextHistory });
     if (currentCart.length === 0) {
       return {
-        text: 'سلتك فارغة حالياً 🛒\nتصفح الأقسام وأضف المنتجات التي تريدها.',
+        text: `سلتك فارغة حالياً 🛒\nتصفح الأقسام وأضف المنتجات التي تريدها.${cartRefreshNotice}`,
         buttons: [{ id: 'go_home', title: '📋 عرض الأقسام' }],
         navButtons: kuraimiNavBar(0),
         cartItems: [],
@@ -699,7 +702,7 @@ async function processIncomingMessageInternal(
     const grandTotal = totals.subtotal + deliveryFee;
 
     return {
-      text: `🛒 محتويات سلتك في ${store.name}:\n\n${lines}\n\nالمجموع الفرعي: ${formatYER(totals.subtotal)}\nرسوم التوصيل (من المتجر مباشرة): ${formatYER(deliveryFee)}\n💰 الإجمالي: ${formatYER(grandTotal)}`,
+      text: `🛒 محتويات سلتك في ${store.name}:\n\n${lines}\n\nالمجموع الفرعي: ${formatYER(totals.subtotal)}\nرسوم التوصيل (من المتجر مباشرة): ${formatYER(deliveryFee)}\n💰 الإجمالي: ${formatYER(grandTotal)}${cartRefreshNotice}`,
       cartItems: currentCart.map((item) => ({
         lineKey: cartLineKey(item),
         productId: item.productId,
