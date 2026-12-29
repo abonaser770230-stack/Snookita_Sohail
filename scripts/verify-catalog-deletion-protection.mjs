@@ -38,6 +38,8 @@ const categoryChainHelper = routes.slice(
   routes.indexOf('async function isCategoryAncestorChainActive'),
   routes.indexOf('async function routesTableExists'),
 );
+const createCategoryStart = routes.indexOf("app.post('/api/merchant/store/:storeId/categories'");
+const updateCategoryStart = routes.indexOf("app.patch(\n    '/api/merchant/store/:storeId/categories/:categoryId'");
 const createProductStart = routes.indexOf("app.post('/api/merchant/store/:storeId/products'");
 const updateProductStart = routes.indexOf("app.patch(\n    '/api/merchant/store/:storeId/products/:productId'");
 const categoryChainChecks = [
@@ -47,6 +49,8 @@ const categoryChainChecks = [
   ['product creation validates the complete category ancestry', createProductStart >= 0 && routes.indexOf('isCategoryAncestorChainActive(storeId, resolvedCatId)', createProductStart) > createProductStart],
   ['product category reassignment validates the complete category ancestry', updateProductStart >= 0 && routes.indexOf('isCategoryAncestorChainActive(storeId, candCatId)', updateProductStart) > updateProductStart],
   ['public category attributes require a valid active ancestor chain', /api\/store\/:identifier\/category\/:categoryId\/attributes[\s\S]*?isCategoryAncestorChainActive\(store\.id, categoryId\)/.test(routes)],
+  ['new child categories require a valid active parent chain', createCategoryStart >= 0 && routes.indexOf('isCategoryAncestorChainActive(storeId, rawParentId)', createCategoryStart) > createCategoryStart],
+  ['category parent reassignment requires a valid active parent chain', updateCategoryStart >= 0 && routes.indexOf('isCategoryAncestorChainActive(storeId, pid)', updateCategoryStart) > updateCategoryStart],
 ];
 for (const [label, ok] of categoryChainChecks) { console.log(`${ok ? 'PASS' : 'FAIL'} category ancestry: ${label}`); if (!ok) failed = true; }
 
