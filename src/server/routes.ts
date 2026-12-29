@@ -2108,6 +2108,9 @@ export function registerRoutes(app: Express): void {
               FROM category_ancestors inactive
               WHERE COALESCE(inactive.is_active, TRUE) = FALSE
             )
+            AND EXISTS (
+              SELECT 1 FROM category_ancestors root WHERE root.parent_id IS NULL
+            )
             AND NOT EXISTS (
               SELECT 1
               FROM category_ancestors dangling
@@ -3132,7 +3135,8 @@ export function registerRoutes(app: Express): void {
         const hasMissingAncestor = categoryChain.some(
           (category) => category.parent_id !== null && !categoryChainIds.has(Number(category.parent_id)),
         );
-        if (categoryChain.length === 0 || hasMissingAncestor || categoryChain.some((category) => category.is_active === false)) {
+        const hasRootCategory = categoryChain.some((category) => category.parent_id === null);
+        if (categoryChain.length === 0 || hasMissingAncestor || !hasRootCategory || categoryChain.some((category) => category.is_active === false)) {
           res.status(404).json({ error: 'الصنف غير متوفر حالياً' });
           return;
         }
