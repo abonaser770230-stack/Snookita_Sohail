@@ -17,8 +17,9 @@ for (const item of cases) {
     ['route is owner/developer only through central store access', route.includes('ensureMerchantStoreAccess')],
     ['route records the deletion in audit history', /CATEGORY_DEACTIVATED|PRODUCT_DEACTIVATED/.test(route)],
     ['route synchronizes archived product availability', /syncProductToSupabase/.test(route)],
+    ...(item.table === 'categories' ? [['route archives every nested descendant level', /while \(changed\)[\s\S]*?row\.parentId !== null[\s\S]*?categoryIds\.add\(row\.id\)/.test(route)]] : []),
   ];
   for (const [label, ok] of checks) { console.log(`${ok ? 'PASS' : 'FAIL'} ${item.name}: ${label}`); if (!ok) failed = true; }
 }
 if (failed) process.exit(1);
-console.log('Catalog deactivation checks: 12/12 passed');
+console.log('Catalog deactivation checks: 13/13 passed');
