@@ -4573,7 +4573,7 @@ export function registerRoutes(app: Express): void {
 
         // Archive the selected category and its children. Hard deletion would cascade
         // into products, ratings, favorites and variants, so preserve those records.
-        const archivedProducts = await db.transaction(async (tx) => {
+        const archived = await db.transaction(async (tx) => {
           const storeCategoryRows = await tx
             .select({ id: categories.id, parentId: categories.parentId })
             .from(categories)
@@ -4593,16 +4593,29 @@ export function registerRoutes(app: Express): void {
             }
           }
           const ids = Array.from(categoryIds);
-          const archived = await tx.update(products)
+          const archivedProducts = await tx.update(products)
             .set({ isActive: false })
             .where(and(eq(products.storeId, storeId), inArray(products.categoryId, ids)))
             .returning();
-          await tx.update(categories)
+          const archivedCategories = await tx.update(categories)
             .set({ isActive: false })
-            .where(and(eq(categories.storeId, storeId), inArray(categories.id, ids)));
-          return archived;
+            .where(and(eq(categories.storeId, storeId), inArray(categories.id, ids)))
+            .returning();
+          return { archivedProducts, archivedCategories };
         });
-        await Promise.all(archivedProducts.map((product) => syncProductToSupabase({
+        await Promise.all([
+          ...archived.archivedCategories.map((category) => syncCategoryToSupabase({
+            id: category.id,
+            storeId: category.storeId,
+            name: category.name,
+            emoji: category.emoji,
+            sortOrder: category.sortOrder,
+            isActive: false,
+            createdAt: category.createdAt,
+          }).catch((error) => {
+            console.error('Archived category mirror sync failed:', category.id, error);
+          })),
+          ...archived.archivedProducts.map((product) => syncProductToSupabase({
           id: product.id,
           storeId: product.storeId,
           categoryId: product.categoryId,
@@ -4614,7 +4627,10 @@ export function registerRoutes(app: Express): void {
           isActive: false,
           isFeatured: product.isFeatured,
           createdAt: product.createdAt,
-        }).catch(() => {})));
+        }).catch((error) => {
+          console.error('Archived product mirror sync failed:', product.id, error);
+        })),
+        ]);
         await syncAuditToMerchantWhatsApp({
           storeId,
           actorIdentifier: access.actor,
@@ -4652,6 +4668,7 @@ export function registerRoutes(app: Express): void {
         }
         let stats: { sectionsAdded: number; groupsAdded: number; itemsAdded: number };
         let retiredProducts: Array<typeof products.$inferSelect> = [];
+        let retiredCategories: Array<typeof categories.$inferSelect> = [];
         if (b.mode === 'replace') {
           if (!access.isOwner && !access.isSuperAdmin) {
             res.status(403).json({ error: 'استبدال كتالوج المتجر متاح للمالك فقط' });
@@ -4664,9 +4681,10 @@ export function registerRoutes(app: Express): void {
               .set({ isActive: false })
               .where(eq(products.storeId, storeId))
               .returning();
-            await tx.update(categories)
+            retiredCategories = await tx.update(categories)
               .set({ isActive: false })
-              .where(eq(categories.storeId, storeId));
+              .where(eq(categories.storeId, storeId))
+              .returning();
             const applied = await applySectorTemplate3Level(storeId, sectorKey, tx);
             return applied;
           });
@@ -4698,13 +4716,28 @@ export function registerRoutes(app: Express): void {
           }).catch((error) => {
             console.error('Archived product mirror sync failed:', product.id, error);
           })),
+          ...retiredCategories.map((category) => syncCategoryToSupabase({
+            id: category.id,
+            storeId: category.storeId,
+            name: category.name,
+            emoji: category.emoji,
+            sortOrder: category.sortOrder,
+            isActive: false,
+            createdAt: category.createdAt,
+          }).catch((error) => {
+            console.error('Archived category mirror sync failed:', category.id, error);
+          })),
           ...activeCategories.map((category) => syncCategoryToSupabase({
             id: category.id,
             storeId: category.storeId,
             name: category.name,
             emoji: category.emoji,
             sortOrder: category.sortOrder,
-          }).catch(() => {})),
+            isActive: true,
+            createdAt: category.createdAt,
+          }).catch((error) => {
+            console.error('Active category mirror sync failed:', category.id, error);
+          })),
           ...activeProducts.map((product) => syncProductToSupabase({
             id: product.id,
             storeId: product.storeId,
@@ -4717,7 +4750,9 @@ export function registerRoutes(app: Express): void {
             isActive: product.isActive,
             isFeatured: product.isFeatured,
             createdAt: product.createdAt,
-          }).catch(() => {})),
+          }).catch((error) => {
+            console.error('Active product mirror sync failed:', product.id, error);
+          })),
         ]);
 
         res.status(201).json({
