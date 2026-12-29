@@ -40,6 +40,12 @@ assert.match(quickViewsUi, /activeCategories = useMemo[\s\S]*?category\.isActive
 assert.match(quickViewsUi, /product\.isActive !== false && catById\.has\(product\.categoryId\)/, 'quick views exclude inactive products and products under retired categories');
 assert.match(routes, /eq\(categories\.id, resolvedCatId\)[\s\S]*?eq\(categories\.isActive, true\)/, 'new products cannot be assigned to retired categories');
 assert.match(routes, /async function loadProductsSafeForStorefront[\s\S]*?WITH RECURSIVE category_ancestors AS[\s\S]*?parent\.id = child\.parent_id[\s\S]*?NOT EXISTS \([\s\S]*?COALESCE\(inactive\.is_active, TRUE\) = FALSE/, 'storefront feed excludes products under any inactive category ancestor');
+const publicVariantsStart = routes.indexOf("'/api/store/:identifier/product/:productId/variants'");
+assert.notEqual(publicVariantsStart, -1, 'public product variants endpoint exists');
+const publicVariantsEnd = routes.indexOf("app.post('/api/track/:orderNumber/review'", publicVariantsStart);
+assert.notEqual(publicVariantsEnd, -1, 'public product variants endpoint boundary exists');
+const publicVariantsRoute = routes.slice(publicVariantsStart, publicVariantsEnd);
+assert.match(publicVariantsRoute, /SELECT id, category_id FROM public\.products[\s\S]*?WITH RECURSIVE category_ancestors AS[\s\S]*?parent\.id = child\.parent_id[\s\S]*?categoryChain\.some\(\(category\) => category\.is_active === false\)/, 'public variant endpoint rejects products under inactive category ancestors');
 assert.match(routes, /eq\(categories\.id, candCatId\)[\s\S]*?eq\(categories\.isActive, true\)/, 'product moves cannot target retired categories');
 assert.match(routes, /eq\(categories\.id, pid\)[\s\S]*?eq\(categories\.isActive, true\)/, 'category moves cannot target retired parents');
 assert.match(route, /activeCategories\.map\(\(category\) => syncCategoryToSupabase/, 'template categories are mirrored to Supabase');
