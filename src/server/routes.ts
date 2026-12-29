@@ -4045,7 +4045,7 @@ export function registerRoutes(app: Express): void {
         if (oCols.has('updated_at')) sets.push(`updated_at = NOW()`);
         const pick = ['id', 'order_number', 'store_id', 'payment_status'].filter((c) => oCols.has(c));
         const updRes = await pool.query<Record<string, unknown>>(
-          `UPDATE public.orders SET ${sets.join(', ')} WHERE id = $1 AND store_id = $2 AND status <> 'rejected' AND payment_status IS DISTINCT FROM 'paid' RETURNING ${pick.join(', ')}`,
+          `UPDATE public.orders SET ${sets.join(', ')} WHERE id = $1 AND store_id = $2 AND payment_method = 'wallet' AND status <> 'rejected' AND payment_status IS DISTINCT FROM 'paid' RETURNING ${pick.join(', ')}`,
           [orderId, storeId],
         );
         const updated = updRes.rows?.[0]
@@ -4066,7 +4066,9 @@ export function registerRoutes(app: Express): void {
             targetType: 'order',
             targetId: updated.orderNumber,
             details: `تأكيد استلام حوالة الطلب #${updated.orderNumber}`,
-          }).catch(() => {});
+          }).catch((auditError) => {
+            console.error('Wallet payment confirmed but audit logging failed:', auditError);
+          });
         }
 
         res.json({ order: updated, message: 'تم الحفظ بنجاح' });
