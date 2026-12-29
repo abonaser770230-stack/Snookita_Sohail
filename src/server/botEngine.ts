@@ -444,7 +444,10 @@ async function processIncomingMessageInternal(
     }
   }
 
-  const cart: CartItemJson[] = Array.isArray(customer.cartJson) ? customer.cartJson : [];
+  let cart: CartItemJson[] = Array.isArray(customer.cartJson) ? customer.cartJson : [];
+  let cartCount = 0;
+  let cartSubtotal = 0;
+  let cartRefreshNotice = '';
   const stepData = (customer.stepDataJson || {}) as Record<string, unknown>;
   const historyStack: string[] = Array.isArray(stepData.history)
     ? (stepData.history as string[])
@@ -452,8 +455,6 @@ async function processIncomingMessageInternal(
   const input = (actionId || messageText || '').trim();
   const textRaw = (messageText || '').trim();
   const normalizedNum = normalizeArabicText(actionId || textRaw);
-  const { count: cartCount, subtotal: cartSubtotal } = computeCartTotals(cart);
-
   const saveCustomerState = async (
     nextStep: string,
     nextCart: CartItemJson[] = cart,
@@ -543,6 +544,56 @@ async function processIncomingMessageInternal(
   const nonEmptyCategoryIds = new Set(pricedProducts.map((p) => p.categoryId));
   const storeCats = rawCats.filter((c) => nonEmptyCategoryIds.has(c.id));
 
+  // Cart rows are snapshots, so refresh them against the live catalog on every
+  // incoming message. This prevents an old price or retired item from reaching
+  // the wallet-payment prompt while the order transaction independently validates it.
+  const previousCartJson = JSON.stringify(cart);
+  let removedCartItems = 0;
+  const currentProductsById = new Map(pricedProducts.map((product) => [product.id, product]));
+  const rawProductsById = new Map(rawProducts.map((product) => [product.id, product]));
+  cart = cart.flatMap((item) => {
+    const product = currentProductsById.get(Number(item.productId));
+    if (!product) {
+      removedCartItems += 1;
+      return [];
+    }
+    const variant = item.variantId
+      ? storeVariantRows.find((row) => row.id === Number(item.variantId) && row.productId === product.id)
+      : undefined;
+    if (item.variantId && !variant) {
+      removedCartItems += 1;
+      return [];
+    }
+    const currentPrice = variant
+      ? Number(variant.price || 0)
+      : Number(rawProductsById.get(product.id)?.price || 0);
+    if (!Number.isFinite(currentPrice) || currentPrice <= 0) {
+      removedCartItems += 1;
+      return [];
+    }
+    return [{
+      ...item,
+      name: product.name,
+      emoji: product.emoji || '📦',
+      price: currentPrice,
+      costPrice: Number(product.costPrice || 0),
+      unitName: product.unitName || 'حبة',
+      ...(variant ? {
+        variantLabel: variant.label,
+        selectedAttributes: variant.attributesJson,
+      } : {}),
+      imageUrl: product.thumbUrl || product.imageUrl || null,
+    }];
+  });
+  if (removedCartItems > 0) {
+    cartRefreshNotice = `\\n\\nتنبيه: أزلنا ${removedCartItems} صنفاً من سلتك لأنه لم يعد متاحاً بالسعر/الحالة الحالية. راجع السلة قبل تأكيد الطلب.`;
+  }
+  const refreshedCartJson = JSON.stringify(cart);
+  if (refreshedCartJson !== previousCartJson) {
+    await saveCustomerState(customer.currentStep || 'main_menu', cart, stepData);
+  }
+  ({ count: cartCount, subtotal: cartSubtotal } = computeCartTotals(cart));
+
   const storeHeroImage = store.coverUrl || store.logoUrl || storeCats[0]?.imageUrl || '';
 
   const renderMainMenu = async (): Promise<BotResponse> => {
@@ -630,7 +681,7 @@ async function processIncomingMessageInternal(
     await saveCustomerState('cart_view', currentCart, { ...stepData, history: nextHistory });
     if (currentCart.length === 0) {
       return {
-        text: 'سلتك فارغة حالياً 🛒\nتصفح الأقسام وأضف المنتجات التي تريدها.',
+        text: `سلتك فارغة حالياً 🛒\nتصفح الأقسام وأضف المنتجات التي تريدها.${cartRefreshNotice}`,
         buttons: [{ id: 'go_home', title: '📋 عرض الأقسام' }],
         navButtons: kuraimiNavBar(0),
         cartItems: [],
@@ -651,7 +702,7 @@ async function processIncomingMessageInternal(
     const grandTotal = totals.subtotal + deliveryFee;
 
     return {
-      text: `🛒 محتويات سلتك في ${store.name}:\n\n${lines}\n\nالمجموع الفرعي: ${formatYER(totals.subtotal)}\nرسوم التوصيل (من المتجر مباشرة): ${formatYER(deliveryFee)}\n💰 الإجمالي: ${formatYER(grandTotal)}`,
+      text: `🛒 محتويات سلتك في ${store.name}:\n\n${lines}\n\nالمجموع الفرعي: ${formatYER(totals.subtotal)}\nرسوم التوصيل (من المتجر مباشرة): ${formatYER(deliveryFee)}\n💰 الإجمالي: ${formatYER(grandTotal)}${cartRefreshNotice}`,
       cartItems: currentCart.map((item) => ({
         lineKey: cartLineKey(item),
         productId: item.productId,
@@ -1168,7 +1219,7 @@ async function processIncomingMessageInternal(
     const nextHist = [...historyStack.slice(-5), 'cart_view'];
     await saveCustomerState('checkout_details', cart, { ...stepData, history: nextHist });
     return {
-      text: 'أرسل الآن اسمك + رقم جوالك + موقعك/عنوانك في رسالة واحدة (أو اضغط زر إرسال موقعي الحالي GPS):\nمثال: أحمد محمد - 771000000 - صنعاء شارع حدة',
+      text: `أرسل الآن اسمك + رقم جوالك + موقعك/عنوانك في رسالة واحدة (أو اضغط زر إرسال موقعي الحالي GPS):\nمثال: أحمد محمد - 771000000 - صنعاء شارع حدة${cartRefreshNotice}`,
       allowLocationShare: true,
       buttons: [],
       navButtons: kuraimiNavBar(cartCount),
