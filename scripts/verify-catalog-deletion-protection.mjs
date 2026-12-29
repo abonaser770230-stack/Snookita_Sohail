@@ -21,5 +21,14 @@ for (const item of cases) {
   ];
   for (const [label, ok] of checks) { console.log(`${ok ? 'PASS' : 'FAIL'} ${item.name}: ${label}`); if (!ok) failed = true; }
 }
+const patchStart = routes.indexOf("app.patch(\n    '/api/merchant/store/:storeId/categories/:categoryId'");
+const patchEnd = patchStart < 0 ? -1 : routes.indexOf("\n  );", patchStart);
+const patchRoute = patchStart >= 0 && patchEnd >= 0 ? routes.slice(patchStart, patchEnd + 5) : '';
+const patchChecks = [
+  ['category PATCH deactivation archives descendants in a transaction', /b\.isActive === false[\s\S]*?db\.transaction[\s\S]*?while \(changed\)/.test(patchRoute)],
+  ['category PATCH deactivation archives linked products', /archivedProducts = await tx\.update\(products\)[\s\S]*?isActive: false[\s\S]*?inArray\(products\.categoryId, categoryIds\)/.test(patchRoute)],
+  ['category PATCH mirrors archived categories and products', /archivedCategories\.map\(\(category\) => syncCategoryToSupabase[\s\S]*?archivedProducts\.map\(\(product\) => syncProductToSupabase/.test(patchRoute)],
+];
+for (const [label, ok] of patchChecks) { console.log(`${ok ? 'PASS' : 'FAIL'} category PATCH: ${label}`); if (!ok) failed = true; }
 if (failed) process.exit(1);
-console.log('Catalog deactivation checks: 13/13 passed');
+console.log('Catalog deactivation checks: 16/16 passed');
