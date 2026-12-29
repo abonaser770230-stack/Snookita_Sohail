@@ -38,6 +38,8 @@ jobs:
         run: npm run test:bot-cart-prices
       - name: Storefront coupon redemption checks
         run: npm run test:storefront-coupon
+      - name: Storefront sale-price display checks
+        run: npm run test:storefront-sale-price
       - name: Store deletion and Supabase delete-result checks
         run: npm run test:store-delete
       - name: Admin store toggle and Supabase mirror checks
