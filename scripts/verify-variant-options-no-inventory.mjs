@@ -11,4 +11,8 @@ check('order item variant identity is retained for order history', schema.includ
 check('variant writes no longer read or persist quantities', !routes.includes('stockQty') && !routes.includes('stock_qty'));
 check('variant writes are restricted to attributes assigned to the product category', routes.includes('allowedAttributeIds') && routes.includes('allowedAttributeValues.get(key)') && routes.includes('!allowedValues.has(val)'));
 check('variant values are filtered by the owning store type before saving', routes.includes('filterAttrValuesForStoreType(attribute.name, storeType, attribute.values)'));
-console.log('Variant-without-inventory checks: 7/7 passed');
+check('merchant variant read and write require active products', (routes.match(/eq\(products\.isActive, true\)/g) || []).length >= 2);
+check('merchant variant attribute reads are scoped to active categories owned by the store', (routes.match(/eq\(categories\.storeId, storeId\)[\s\S]{0,80}eq\(categories\.isActive, true\)/g) || []).length >= 2);
+check('public category attributes are hidden for inactive categories', /eq\(categories\.storeId, store\.id\),\s*eq\(categories\.isActive, true\)/.test(routes));
+check('public variants cannot be loaded for inactive products', /WHERE id = \$1 AND store_id = \$2 AND is_active = true LIMIT 1/.test(routes));
+console.log('Variant-without-inventory checks: 11/11 passed');
