@@ -570,7 +570,7 @@ export const MerchantCatalogQuickViews: React.FC<MerchantCatalogQuickViewsProps>
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
       if (!res.ok) {
-        setError(json.error || `خطأ HTTP ${res.status} أثناء أرشفة الصنف`);
+        setError(json.error || `خطأ HTTP ${res.status} أثناء إخفاء الصنف`);
         return;
       }
       setConfirmDeleteProdId(null);
@@ -578,7 +578,7 @@ export const MerchantCatalogQuickViews: React.FC<MerchantCatalogQuickViewsProps>
       onToast(json.message || 'تم الحذف بنجاح');
       await onRefresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'فشل الاتصال بالخادم أثناء أرشفة الصنف');
+      setError(err instanceof Error ? err.message : 'فشل الاتصال بالخادم أثناء إخفاء الصنف');
     } finally {
       setBusy(false);
     }
