@@ -4542,7 +4542,7 @@ export function registerRoutes(app: Express): void {
 
         // Archive the selected category and its children. Hard deletion would cascade
         // into products, ratings, favorites and variants, so preserve those records.
-        await db.transaction(async (tx) => {
+        const archivedProducts = await db.transaction(async (tx) => {
           const categoryRows = await tx
             .select({ id: categories.id })
             .from(categories)
@@ -4551,18 +4551,33 @@ export function registerRoutes(app: Express): void {
               or(eq(categories.id, categoryId), eq(categories.parentId, categoryId)),
             ));
           const categoryIds = categoryRows.map((row) => row.id);
-          if (categoryIds.length > 0) {
-            await tx.update(products)
-              .set({ isActive: false })
-              .where(and(eq(products.storeId, storeId), inArray(products.categoryId, categoryIds)));
-          }
+          const archived = categoryIds.length > 0
+            ? await tx.update(products)
+                .set({ isActive: false })
+                .where(and(eq(products.storeId, storeId), inArray(products.categoryId, categoryIds)))
+                .returning()
+            : [];
           await tx.update(categories)
             .set({ isActive: false })
             .where(and(
               eq(categories.storeId, storeId),
               or(eq(categories.id, categoryId), eq(categories.parentId, categoryId)),
             ));
+          return archived;
         });
+        await Promise.all(archivedProducts.map((product) => syncProductToSupabase({
+          id: product.id,
+          storeId: product.storeId,
+          categoryId: product.categoryId,
+          name: product.name,
+          description: product.description,
+          price: product.price,
+          oldPrice: product.oldPrice,
+          imageUrl: product.imageUrl,
+          isActive: false,
+          isFeatured: product.isFeatured,
+          createdAt: product.createdAt,
+        }).catch(() => {})));
         await syncAuditToMerchantWhatsApp({
           storeId,
           actorIdentifier: access.actor,
@@ -4618,6 +4633,36 @@ export function registerRoutes(app: Express): void {
         } else {
           stats = await applySectorTemplate3Level(storeId, sectorKey);
         }
+
+        // Keep the external catalog mirror aligned with the active rows after
+        // both append and replace operations. Sync failures are logged by the
+        // connector and do not roll back the authoritative PostgreSQL catalog.
+        const [activeCategories, activeProducts] = await Promise.all([
+          db.select().from(categories).where(and(eq(categories.storeId, storeId), eq(categories.isActive, true))),
+          db.select().from(products).where(and(eq(products.storeId, storeId), eq(products.isActive, true))),
+        ]);
+        await Promise.all([
+          ...activeCategories.map((category) => syncCategoryToSupabase({
+            id: category.id,
+            storeId: category.storeId,
+            name: category.name,
+            emoji: category.emoji,
+            sortOrder: category.sortOrder,
+          }).catch(() => {})),
+          ...activeProducts.map((product) => syncProductToSupabase({
+            id: product.id,
+            storeId: product.storeId,
+            categoryId: product.categoryId,
+            name: product.name,
+            description: product.description,
+            price: product.price,
+            oldPrice: product.oldPrice,
+            imageUrl: product.imageUrl,
+            isActive: product.isActive,
+            isFeatured: product.isFeatured,
+            createdAt: product.createdAt,
+          }).catch(() => {})),
+        ]);
 
         res.status(201).json({
           ...stats,
@@ -5060,11 +5105,25 @@ export function registerRoutes(app: Express): void {
 
         // Retire products instead of hard-deleting them: ratings, favorites,
         // variants and historical order references must remain intact.
-        await db.transaction(async (tx) => {
-          await tx.update(products)
-            .set({ isActive: false })
-            .where(and(eq(products.id, productId), eq(products.storeId, storeId)));
-        });
+        const [archivedProduct] = await db.transaction(async (tx) => tx.update(products)
+          .set({ isActive: false })
+          .where(and(eq(products.id, productId), eq(products.storeId, storeId)))
+          .returning());
+        if (archivedProduct) {
+          await syncProductToSupabase({
+            id: archivedProduct.id,
+            storeId: archivedProduct.storeId,
+            categoryId: archivedProduct.categoryId,
+            name: archivedProduct.name,
+            description: archivedProduct.description,
+            price: archivedProduct.price,
+            oldPrice: archivedProduct.oldPrice,
+            imageUrl: archivedProduct.imageUrl,
+            isActive: false,
+            isFeatured: archivedProduct.isFeatured,
+            createdAt: archivedProduct.createdAt,
+          }).catch(() => {});
+        }
         await syncAuditToMerchantWhatsApp({
           storeId,
           actorIdentifier: access.actor,
