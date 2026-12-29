@@ -16,8 +16,9 @@ for (const item of cases) {
     ['route avoids cascading deletion of linked records', !new RegExp(`tx\\.delete\\(${item.table}\\)`).test(route)],
     ['route is owner/developer only through central store access', route.includes('ensureMerchantStoreAccess')],
     ['route records the deletion in audit history', /CATEGORY_DEACTIVATED|PRODUCT_DEACTIVATED/.test(route)],
+    ['route synchronizes archived product availability', /syncProductToSupabase/.test(route)],
   ];
   for (const [label, ok] of checks) { console.log(`${ok ? 'PASS' : 'FAIL'} ${item.name}: ${label}`); if (!ok) failed = true; }
 }
 if (failed) process.exit(1);
-console.log('Catalog deactivation checks: 10/10 passed');
+console.log('Catalog deactivation checks: 12/12 passed');
