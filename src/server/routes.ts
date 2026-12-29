@@ -93,6 +93,7 @@ import {
   syncCategoryToSupabase,
   syncMerchantAccountToSupabase,
   syncOrderToSupabase,
+  syncOrderPaymentStatusToSupabase,
   syncProductToSupabase,
   syncStoreToSupabase,
 } from './supabaseClient.ts';
@@ -4070,6 +4071,11 @@ export function registerRoutes(app: Express): void {
         if (!updated) {
           res.status(409).json({ error: 'لم يتم تأكيد الحوالة: الطلب غير موجود أو غير مؤهل للتأكيد أو سبق تأكيده.' });
           return;
+        }
+
+        const paymentSync = await syncOrderPaymentStatusToSupabase(updated.id, 'paid');
+        if (!paymentSync.ok) {
+          console.warn('Wallet payment confirmed in PostgreSQL but Supabase payment status sync failed:', paymentSync.error);
         }
 
         if (updated) {
