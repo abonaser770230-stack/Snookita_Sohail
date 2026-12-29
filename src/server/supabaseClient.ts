@@ -819,12 +819,17 @@ export async function syncOrderPaymentStatusToSupabase(
     }
     const response = await fetch(`${url}/rest/v1/orders?id=eq.${id}`, {
       method: 'PATCH',
-      headers: buildSupabaseHeaders(key, { Prefer: 'return=minimal' }),
+      headers: buildSupabaseHeaders(key, { Prefer: 'return=representation' }),
       body: JSON.stringify({ payment_status: paymentStatus }),
     });
+    const raw = await response.text().catch(() => '');
     if (!response.ok) {
-      const raw = await response.text().catch(() => '');
       return { ok: false, table: 'orders', id, error: `Supabase payment_status update HTTP ${response.status}: ${sanitizeSupabaseText(raw)}` };
+    }
+    let rows: unknown = [];
+    try { rows = JSON.parse(raw || '[]'); } catch { rows = []; }
+    if (!Array.isArray(rows) || rows.length === 0) {
+      return { ok: false, table: 'orders', id, error: 'Supabase orders row was not found; payment status was not mirrored' };
     }
     return { ok: true, table: 'orders', id };
   } catch (err) {
