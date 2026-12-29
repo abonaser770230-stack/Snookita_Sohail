@@ -14,6 +14,8 @@ const checks = [
   ['duplicate retry returns before notifications are repeated', /if \(created\.duplicate\) return created\.order;/.test(source)],
   ['no out-of-transaction generator import/call remains', !source.includes('generateNextOrderNumber')],
   ['order creation rejects products whose category is inactive or belongs to another store', /from\(categories\)[\s\S]*?eq\(categories\.id, prod\.categoryId\)[\s\S]*?eq\(categories\.storeId, store\.id\)[\s\S]*?eq\(categories\.isActive, true\)/.test(txBody)],
+  ['provided customer id must belong to the order store', /eq\(customers\.id, customerId\)[\s\S]*?eq\(customers\.storeId, store\.id\)/.test(txBody)],
+  ['order status audit failures are logged instead of silently swallowed', /Order status committed but audit logging failed/.test(source)],
 ];
 let failed = false;
 for (const [label, passed] of checks) {
