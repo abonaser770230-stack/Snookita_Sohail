@@ -6730,12 +6730,12 @@ export function registerRoutes(app: Express): void {
 
       // PostgreSQL is authoritative; mirror admin-visible store changes without
       // turning a mirror outage into a false failure after the primary update commits.
-      const [ownerAccount] = await db
-        .select({ id: merchantAccounts.id })
-        .from(merchantAccounts)
-        .where(eq(merchantAccounts.storeId, updated.id))
-        .limit(1);
       try {
+        const [ownerAccount] = await db
+          .select({ id: merchantAccounts.id })
+          .from(merchantAccounts)
+          .where(eq(merchantAccounts.storeId, updated.id))
+          .limit(1);
         const mirrorResult = await syncStoreToSupabase({
           id: updated.id,
           ownerAccountId: ownerAccount?.id ?? null,
