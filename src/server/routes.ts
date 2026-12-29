@@ -5203,7 +5203,9 @@ export function registerRoutes(app: Express): void {
             imageUrl: updated.imageUrl,
             isActive: updated.isActive,
             isFeatured: updated.isFeatured,
-          }).catch(() => {});
+          }).catch((error) => {
+            console.error('Updated product mirror sync failed:', updated.id, error);
+          });
         }
 
         res.json({
