@@ -5213,7 +5213,9 @@ export function registerRoutes(app: Express): void {
             isActive: false,
             isFeatured: archivedProduct.isFeatured,
             createdAt: archivedProduct.createdAt,
-          }).catch(() => {});
+          }).catch((error) => {
+            console.error('Archived product mirror sync failed:', archivedProduct.id, error);
+          });
         }
         await syncAuditToMerchantWhatsApp({
           storeId,
