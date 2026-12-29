@@ -3001,6 +3001,7 @@ export function registerRoutes(app: Express): void {
           .where(and(
             eq(categoryAttributes.categoryId, categoryId),
             eq(categories.storeId, store.id),
+            eq(categories.isActive, true),
           ))
           .catch(() => []);
         if (catAttrRows.length === 0) {
@@ -3039,7 +3040,7 @@ export function registerRoutes(app: Express): void {
           return;
         }
         const prodCheck = await pool.query(
-          `SELECT id FROM public.products WHERE id = $1 AND store_id = $2 LIMIT 1`,
+          `SELECT id FROM public.products WHERE id = $1 AND store_id = $2 AND is_active = true LIMIT 1`,
           [productId, store.id],
         );
         if (!prodCheck.rows?.[0]?.id) {
@@ -4285,7 +4286,7 @@ export function registerRoutes(app: Express): void {
         const [prod] = await db
           .select()
           .from(products)
-          .where(and(eq(products.id, productId), eq(products.storeId, storeId)))
+          .where(and(eq(products.id, productId), eq(products.storeId, storeId), eq(products.isActive, true)))
           .limit(1);
         if (!prod) {
           res.status(404).json({ error: 'الصنف غير موجود في متجرك' });
@@ -4295,7 +4296,12 @@ export function registerRoutes(app: Express): void {
           db
             .select({ attributeId: categoryAttributes.attributeId })
             .from(categoryAttributes)
-            .where(eq(categoryAttributes.categoryId, prod.categoryId)),
+            .innerJoin(categories, eq(categoryAttributes.categoryId, categories.id))
+            .where(and(
+              eq(categoryAttributes.categoryId, prod.categoryId),
+              eq(categories.storeId, storeId),
+              eq(categories.isActive, true),
+            )),
           db
             .select()
             .from(productVariants)
@@ -4354,7 +4360,7 @@ export function registerRoutes(app: Express): void {
         const [prod] = await db
           .select()
           .from(products)
-          .where(and(eq(products.id, productId), eq(products.storeId, storeId)))
+          .where(and(eq(products.id, productId), eq(products.storeId, storeId), eq(products.isActive, true)))
           .limit(1);
         if (!prod) {
           res.status(404).json({ error: 'الصنف غير موجود في متجرك' });
@@ -4378,7 +4384,12 @@ export function registerRoutes(app: Express): void {
         const [categoryAttrRows, allAttributes, storeRows] = await Promise.all([
           db.select({ attributeId: categoryAttributes.attributeId })
             .from(categoryAttributes)
-            .where(eq(categoryAttributes.categoryId, prod.categoryId)),
+            .innerJoin(categories, eq(categoryAttributes.categoryId, categories.id))
+            .where(and(
+              eq(categoryAttributes.categoryId, prod.categoryId),
+              eq(categories.storeId, storeId),
+              eq(categories.isActive, true),
+            )),
           loadAllAttributesWithValues(),
           db.select({ storeType: stores.storeType }).from(stores).where(eq(stores.id, storeId)).limit(1),
         ]);
