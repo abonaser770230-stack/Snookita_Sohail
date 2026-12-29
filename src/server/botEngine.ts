@@ -1219,7 +1219,7 @@ async function processIncomingMessageInternal(
     const nextHist = [...historyStack.slice(-5), 'cart_view'];
     await saveCustomerState('checkout_details', cart, { ...stepData, history: nextHist });
     return {
-      text: 'أرسل الآن اسمك + رقم جوالك + موقعك/عنوانك في رسالة واحدة (أو اضغط زر إرسال موقعي الحالي GPS):\nمثال: أحمد محمد - 771000000 - صنعاء شارع حدة',
+      text: `أرسل الآن اسمك + رقم جوالك + موقعك/عنوانك في رسالة واحدة (أو اضغط زر إرسال موقعي الحالي GPS):\nمثال: أحمد محمد - 771000000 - صنعاء شارع حدة${cartRefreshNotice}`,
       allowLocationShare: true,
       buttons: [],
       navButtons: kuraimiNavBar(cartCount),
