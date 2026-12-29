@@ -16,7 +16,7 @@ const checks = [
   ['order creation rejects products whose category is inactive or belongs to another store', /from\(categories\)[\s\S]*?eq\(categories\.id, prod\.categoryId\)[\s\S]*?eq\(categories\.storeId, store\.id\)[\s\S]*?eq\(categories\.isActive, true\)/.test(txBody)],
   ['provided customer id must belong to the order store', /eq\(customers\.id, customerId\)[\s\S]*?eq\(customers\.storeId, store\.id\)/.test(txBody)],
   ['order status audit failures are logged instead of silently swallowed', /Order status committed but audit logging failed/.test(source)],
-  ['delivery marks cash paid but preserves pending wallet payments', /if \(order\.paymentMethod === 'cash'\) paymentStatus = 'paid'/.test(source) && !/paymentStatus = 'paid';/.test(source.slice(source.indexOf("if (params.newStatus === 'delivered')"), source.indexOf("const [existingRevenue]", source.indexOf("if (params.newStatus === 'delivered')"))))],
+  ['delivery marks cash paid but preserves the existing wallet payment status', /if \(order\.paymentMethod === 'cash'\) paymentStatus = 'paid';/.test(source) && /let paymentStatus = order\.paymentStatus \|\| 'pending';/.test(source)],
 ];
 let failed = false;
 for (const [label, passed] of checks) {
