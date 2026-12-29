@@ -9,4 +9,6 @@ check('product variants retain their attributes and price', schema.includes("pgT
 check('variant API continues to return attributes and prices', routes.includes("'/api/store/:identifier/product/:productId/variants'") && routes.includes('attributes: v.attributesJson') && routes.includes('price: Number(v.price'));
 check('order item variant identity is retained for order history', schema.includes('variantId: integer') && schema.includes('variantLabel: text'));
 check('variant writes no longer read or persist quantities', !routes.includes('stockQty') && !routes.includes('stock_qty'));
-console.log('Variant-without-inventory checks: 5/5 passed');
+check('variant writes are restricted to attributes assigned to the product category', routes.includes('allowedAttributeIds') && routes.includes('allowedAttributeValues.get(key)') && routes.includes('!allowedValues.has(val)'));
+check('variant values are filtered by the owning store type before saving', routes.includes('filterAttrValuesForStoreType(attribute.name, storeType, attribute.values)'));
+console.log('Variant-without-inventory checks: 7/7 passed');
