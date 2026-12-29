@@ -1152,7 +1152,7 @@ export function registerRoutes(app: Express): void {
           action: 'SUPER_ADMIN_PATTERN_UPDATED',
           targetType: 'merchant_account',
           targetId: acc.id,
-          details: 'تحديث كلمة سر النمط المشفرة للأدمن الرئيسي من صفحة تعيين كلمة السر',
+          details: 'تحديث قيمة تحقق نمط الأدمن الرئيسي من صفحة تعيين كلمة السر',
         });
 
         res.json({ ok: true, message: 'تم حفظ كلمة سر النمط بنجاح 🔐' });
