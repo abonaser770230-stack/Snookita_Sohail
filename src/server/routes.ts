@@ -4252,8 +4252,12 @@ export function registerRoutes(app: Express): void {
           .from(categories)
           .where(and(eq(categories.id, rawParentId), eq(categories.storeId, storeId)))
           .limit(1);
-        if (!parentRow || Number(parentRow.level || 1) !== 1) {
-          res.status(400).json({ error: 'القسم الرئيسي غير موجود في متجرك' });
+        if (
+          !parentRow ||
+          Number(parentRow.level || 1) !== 1 ||
+          !(await isCategoryAncestorChainActive(storeId, rawParentId))
+        ) {
+          res.status(400).json({ error: 'القسم الرئيسي غير موجود أو غير نشط أو غير صالح في متجرك' });
           return;
         }
         resolvedParentId = parentRow.id;
@@ -4364,9 +4368,13 @@ export function registerRoutes(app: Express): void {
             const [parentRow] = await db
               .select()
               .from(categories)
-              .where(and(eq(categories.id, pid), eq(categories.storeId, storeId), eq(categories.isActive, true)))
+              .where(and(eq(categories.id, pid), eq(categories.storeId, storeId)))
               .limit(1);
-            if (!parentRow || Number(parentRow.level || 1) !== 1) {
+            if (
+              !parentRow ||
+              Number(parentRow.level || 1) !== 1 ||
+              !(await isCategoryAncestorChainActive(storeId, pid))
+            ) {
               res.status(400).json({ error: 'القسم الرئيسي غير موجود في متجرك' });
               return;
             }
