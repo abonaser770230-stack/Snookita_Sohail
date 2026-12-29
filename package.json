@@ -23,6 +23,7 @@
     "test:bot-cart-prices": "node scripts/verify-bot-cart-current-prices.mjs",
     "test:storefront-coupon": "node scripts/verify-storefront-coupon-redemption.mjs",
     "test:storefront-sale-price": "node scripts/verify-storefront-sale-price-display.mjs",
+    "test:automatic-sale-price": "node scripts/verify-automatic-sale-price-history.mjs",
     "test:bot-coupon": "node scripts/verify-bot-coupon-checkout.mjs",
     "test:catalog-protection": "node scripts/verify-catalog-replacement-protection.mjs",
     "test:financial-history": "node scripts/verify-financial-history-protection.mjs",
