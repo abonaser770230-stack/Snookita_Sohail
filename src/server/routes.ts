@@ -5157,6 +5157,23 @@ export function registerRoutes(app: Express): void {
           nextCategoryId = validCat.id;
         }
 
+        if (b.isActive === true) {
+          const categoryIdToActivate = nextCategoryId ?? existing.categoryId;
+          const [activeCategory] = await db
+            .select({ id: categories.id })
+            .from(categories)
+            .where(and(
+              eq(categories.id, categoryIdToActivate),
+              eq(categories.storeId, storeId),
+              eq(categories.isActive, true),
+            ))
+            .limit(1);
+          if (!activeCategory) {
+            res.status(400).json({ error: 'لا يمكن إظهار الصنف قبل تفعيل قسمه' });
+            return;
+          }
+        }
+
         const [updated] = await db
           .update(products)
           .set({
