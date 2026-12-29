@@ -1,0 +1,38 @@
+name: Catalog regression checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [audit/fix-sector-template-transaction-2026-12-29]
+
+permissions:
+  contents: read
+
+jobs:
+  catalog-regressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.12.0
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: TypeScript checks
+        run: npm run lint
+      - name: Syntax checks
+        run: npm run test:syntax
+      - name: Catalog replacement regression checks
+        run: npm run test:catalog-protection
+      - name: Catalog deactivation regression checks
+        run: npm run test:catalog-deletion
+      - name: Order transaction regression checks
+        run: npm run test:orders
+      - name: Variant options regression checks
+        run: npm run test:variant-options
+      - name: Production build
+        run: npm run build

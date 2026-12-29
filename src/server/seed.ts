@@ -136,11 +136,11 @@ export async function applySectorTemplate3Level(
   const existingCats = await executor
     .select()
     .from(categories)
-    .where(eq(categories.storeId, storeId));
+    .where(and(eq(categories.storeId, storeId), eq(categories.isActive, true)));
   const existingProds = await executor
     .select({ categoryId: products.categoryId, name: products.name })
     .from(products)
-    .where(eq(products.storeId, storeId));
+    .where(and(eq(products.storeId, storeId), eq(products.isActive, true)));
 
   const l1ByName = new Map<string, number>();
   const l2ByKey = new Map<string, number>();
@@ -193,7 +193,7 @@ export async function applySectorTemplate3Level(
       let l2Id = l2ByKey.get(grpKey);
       if (!l2Id) {
         maxSort += 1;
-        const [insertedL2] = await db
+        const [insertedL2] = await executor
           .insert(categories)
           .values({
             storeId,

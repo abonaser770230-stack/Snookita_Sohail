@@ -212,11 +212,16 @@ export const MerchantCatalogQuickViews: React.FC<MerchantCatalogQuickViewsProps>
   const [newVarSelections, setNewVarSelections] = useState<Record<string, string>>({});
   const [newVarPrice, setNewVarPrice] = useState('');
 
+  const activeCategories = useMemo(
+    () => categories.filter((category) => category.isActive !== false),
+    [categories],
+  );
+
   const catById = useMemo(() => {
     const m = new Map<number, MerchantQuickCategory>();
-    for (const c of categories) m.set(c.id, c);
+    for (const c of activeCategories) m.set(c.id, c);
     return m;
-  }, [categories]);
+  }, [activeCategories]);
 
   const countItemsInCat = (catId: number) =>
     products.filter((p) => p.categoryId === catId).length;
@@ -225,9 +230,9 @@ export const MerchantCatalogQuickViews: React.FC<MerchantCatalogQuickViewsProps>
 
   const filteredCategories = useMemo(() => {
     return normSearch
-      ? categories.filter((c) => c.name.toLowerCase().includes(normSearch))
-      : categories;
-  }, [categories, normSearch]);
+      ? activeCategories.filter((c) => c.name.toLowerCase().includes(normSearch))
+      : activeCategories;
+  }, [activeCategories, normSearch]);
 
   const enrichedProducts = useMemo(() => {
     return products.map((p) => {
@@ -237,9 +242,14 @@ export const MerchantCatalogQuickViews: React.FC<MerchantCatalogQuickViewsProps>
   }, [products, localUnitOverrides]);
 
   const filteredProducts = useMemo(() => {
+    // Products whose category has been retired are kept in storage for history,
+    // but are excluded from the active merchant catalog views.
+    const activeCatalogProducts = enrichedProducts.filter(
+      (product) => product.isActive !== false && catById.has(product.categoryId),
+    );
     let base = catFilterId
-      ? enrichedProducts.filter((p) => p.categoryId === catFilterId)
-      : enrichedProducts;
+      ? activeCatalogProducts.filter((p) => p.categoryId === catFilterId)
+      : activeCatalogProducts;
     if (normSearch) {
       base = base.filter(
         (p) =>
@@ -367,15 +377,15 @@ export const MerchantCatalogQuickViews: React.FC<MerchantCatalogQuickViewsProps>
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
       if (!res.ok) {
-        setError(json.error || `خطأ HTTP ${res.status} أثناء حذف القسم`);
+        setError(json.error || `خطأ HTTP ${res.status} أثناء أرشفة القسم`);
         return;
       }
       setConfirmDeleteCatId(null);
       notifyStorefrontSync();
-      onToast(json.message || 'تم الحذف بنجاح');
+      onToast(json.message || 'تمت الأرشفة بنجاح');
       await onRefresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'فشل الاتصال بالخادم أثناء حذف القسم');
+      setError(err instanceof Error ? err.message : 'فشل الاتصال بالخادم أثناء أرشفة القسم');
     } finally {
       setBusy(false);
     }
@@ -567,7 +577,7 @@ export const MerchantCatalogQuickViews: React.FC<MerchantCatalogQuickViewsProps>
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
       if (!res.ok) {
-        setError(json.error || `خطأ HTTP ${res.status} أثناء حذف الصنف`);
+        setError(json.error || `خطأ HTTP ${res.status} أثناء إخفاء الصنف`);
         return;
       }
       setConfirmDeleteProdId(null);
@@ -575,7 +585,7 @@ export const MerchantCatalogQuickViews: React.FC<MerchantCatalogQuickViewsProps>
       onToast(json.message || 'تم الحذف بنجاح');
       await onRefresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'فشل الاتصال بالخادم أثناء حذف الصنف');
+      setError(err instanceof Error ? err.message : 'فشل الاتصال بالخادم أثناء إخفاء الصنف');
     } finally {
       setBusy(false);
     }
@@ -979,7 +989,7 @@ export const MerchantCatalogQuickViews: React.FC<MerchantCatalogQuickViewsProps>
                       {confirmDeleteCatId === cat.id ? (
                         <div className="p-2.5 rounded-xl bg-[#FEF2F2] border border-[#DC2626]/30 text-[#991B1B] space-y-2">
                           <p className="text-[11px] font-bold">
-                            سيتم حذف «{cat.name}» والمنتجات والمجموعات التابعة له من متجرك. تفاصيل الطلبات السابقة ستبقى محفوظة. متابعة؟
+                            سيتم إخفاء «{cat.name}» والمنتجات والمجموعات التابعة له من المتجر، مع الحفاظ على التقييمات والمفضلة وسجلات الطلبات. متابعة؟
                           </p>
                           <div className="flex gap-2">
                             <button
@@ -988,7 +998,7 @@ export const MerchantCatalogQuickViews: React.FC<MerchantCatalogQuickViewsProps>
                               onClick={() => void handleDeleteCategory(cat.id)}
                               className="flex-1 py-1.5 rounded-lg bg-[#991B1B] text-[#FFFFFF] text-[11px] font-extrabold"
                             >
-                              تأكيد الحذف
+                              تأكيد الأرشفة
                             </button>
                             <button
                               type="button"

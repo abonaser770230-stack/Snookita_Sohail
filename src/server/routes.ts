@@ -2040,7 +2040,10 @@ export function registerRoutes(app: Express): void {
   }
 
   async function loadProductsSafeForStorefront(storeId: number) {
-    const cols = await getRoutesTableCols('products');
+    const [cols, categoryCols] = await Promise.all([
+      getRoutesTableCols('products'),
+      getRoutesTableCols('categories'),
+    ]);
     if (!cols.has('id') || !cols.has('name')) return [];
     const pickCols = [
       'id',
@@ -2066,6 +2069,19 @@ export function registerRoutes(app: Express): void {
       whereParts.push(`store_id = $${params.length}`);
     }
     if (cols.has('is_active')) whereParts.push(`COALESCE(is_active, TRUE) = TRUE`);
+    if (
+      cols.has('category_id') &&
+      categoryCols.has('id') &&
+      categoryCols.has('store_id') &&
+      categoryCols.has('is_active')
+    ) {
+      whereParts.push(`EXISTS (
+        SELECT 1 FROM public.categories c
+        WHERE c.id = products.category_id
+          AND c.store_id = products.store_id
+          AND COALESCE(c.is_active, TRUE) = TRUE
+      )`);
+    }
     const whereClause = whereParts.length > 0 ? `WHERE ${whereParts.join(' AND ')}` : '';
     const orderClause = cols.has('is_featured') ? 'ORDER BY is_featured DESC, id ASC' : 'ORDER BY id ASC';
     const res = await pool.query(
@@ -3001,6 +3017,7 @@ export function registerRoutes(app: Express): void {
           .where(and(
             eq(categoryAttributes.categoryId, categoryId),
             eq(categories.storeId, store.id),
+            eq(categories.isActive, true),
           ))
           .catch(() => []);
         if (catAttrRows.length === 0) {
@@ -3039,7 +3056,7 @@ export function registerRoutes(app: Express): void {
           return;
         }
         const prodCheck = await pool.query(
-          `SELECT id FROM public.products WHERE id = $1 AND store_id = $2 LIMIT 1`,
+          `SELECT id FROM public.products WHERE id = $1 AND store_id = $2 AND is_active = true LIMIT 1`,
           [productId, store.id],
         );
         if (!prodCheck.rows?.[0]?.id) {
@@ -3934,7 +3951,6 @@ export function registerRoutes(app: Express): void {
         whatsapp: updated.whatsapp || updated.ownerPhone || updated.phone,
         emergencyLocked: updated.emergencyLocked,
         status: updated.status,
-        createdAt: updated.createdAt,
       }).catch(() => {});
 
       const responseStore = access.isOwner || access.isSuperAdmin
@@ -4208,7 +4224,7 @@ export function registerRoutes(app: Express): void {
             const [parentRow] = await db
               .select()
               .from(categories)
-              .where(and(eq(categories.id, pid), eq(categories.storeId, storeId)))
+              .where(and(eq(categories.id, pid), eq(categories.storeId, storeId), eq(categories.isActive, true)))
               .limit(1);
             if (!parentRow || Number(parentRow.level || 1) !== 1) {
               res.status(400).json({ error: 'القسم الرئيسي غير موجود في متجرك' });
@@ -4219,18 +4235,78 @@ export function registerRoutes(app: Express): void {
           }
         }
 
-        const [updated] = await db
-          .update(categories)
-          .set({
-            name: nextName,
-            emoji: b.emoji !== undefined ? String(b.emoji).trim().slice(0, 8) : undefined,
-            imageUrl: nextImageUrl,
-            isActive: b.isActive !== undefined ? Boolean(b.isActive) : undefined,
-            parentId: nextParentId,
-            level: nextLevel,
-          })
-          .where(and(eq(categories.id, categoryId), eq(categories.storeId, storeId)))
-          .returning();
+        const { updated, archivedCategories, archivedProducts } = await db.transaction(async (tx) => {
+          let categoryIds = [categoryId];
+          let archivedProducts: Array<typeof products.$inferSelect> = [];
+          let archivedCategories: Array<typeof categories.$inferSelect> = [];
+          if (b.isActive === false) {
+            const rows = await tx.select({ id: categories.id, parentId: categories.parentId })
+              .from(categories)
+              .where(eq(categories.storeId, storeId));
+            const ids = new Set<number>([categoryId]);
+            let changed = true;
+            while (changed) {
+              changed = false;
+              for (const row of rows) {
+                if (row.parentId !== null && ids.has(row.parentId) && !ids.has(row.id)) {
+                  ids.add(row.id);
+                  changed = true;
+                }
+              }
+            }
+            categoryIds = Array.from(ids);
+            archivedProducts = await tx.update(products)
+              .set({ isActive: false })
+              .where(and(eq(products.storeId, storeId), inArray(products.categoryId, categoryIds)))
+              .returning();
+            archivedCategories = await tx.update(categories)
+              .set({ isActive: false })
+              .where(and(eq(categories.storeId, storeId), inArray(categories.id, categoryIds)))
+              .returning();
+          }
+          const [updated] = await tx
+            .update(categories)
+            .set({
+              name: nextName,
+              emoji: b.emoji !== undefined ? String(b.emoji).trim().slice(0, 8) : undefined,
+              imageUrl: nextImageUrl,
+              isActive: b.isActive !== undefined ? Boolean(b.isActive) : undefined,
+              parentId: nextParentId,
+              level: nextLevel,
+            })
+            .where(and(eq(categories.id, categoryId), eq(categories.storeId, storeId)))
+            .returning();
+          return { updated, archivedCategories, archivedProducts };
+        });
+        if (b.isActive === false) {
+          await Promise.all([
+            ...archivedCategories.map((category) => syncCategoryToSupabase({
+              id: category.id,
+              storeId: category.storeId,
+              name: category.name,
+              emoji: category.emoji,
+              sortOrder: category.sortOrder,
+              isActive: false,
+            }).catch((error) => {
+              console.error('Patched category archive mirror sync failed:', category.id, error);
+            })),
+            ...archivedProducts.map((product) => syncProductToSupabase({
+              id: product.id,
+              storeId: product.storeId,
+              categoryId: product.categoryId,
+              name: product.name,
+              description: product.description,
+              price: product.price,
+              oldPrice: product.oldPrice,
+              imageUrl: product.imageUrl,
+              isActive: false,
+              isFeatured: product.isFeatured,
+              createdAt: product.createdAt,
+            }).catch((error) => {
+              console.error('Patched category product archive mirror sync failed:', product.id, error);
+            })),
+          ]);
+        }
 
         let savedAttrIds: number[] | undefined = undefined;
         if (Array.isArray(b.attributeIds)) {
@@ -4248,14 +4324,17 @@ export function registerRoutes(app: Express): void {
           }
         }
 
-        if (updated) {
+        if (updated && b.isActive !== false) {
           await syncCategoryToSupabase({
             id: updated.id,
             storeId: updated.storeId,
             name: updated.name,
             emoji: updated.emoji,
             sortOrder: updated.sortOrder,
-          }).catch(() => {});
+            isActive: updated.isActive,
+          }).catch((error) => {
+            console.error('Updated category mirror sync failed:', updated.id, error);
+          });
         }
 
         res.json({
@@ -4285,7 +4364,7 @@ export function registerRoutes(app: Express): void {
         const [prod] = await db
           .select()
           .from(products)
-          .where(and(eq(products.id, productId), eq(products.storeId, storeId)))
+          .where(and(eq(products.id, productId), eq(products.storeId, storeId), eq(products.isActive, true)))
           .limit(1);
         if (!prod) {
           res.status(404).json({ error: 'الصنف غير موجود في متجرك' });
@@ -4295,7 +4374,12 @@ export function registerRoutes(app: Express): void {
           db
             .select({ attributeId: categoryAttributes.attributeId })
             .from(categoryAttributes)
-            .where(eq(categoryAttributes.categoryId, prod.categoryId)),
+            .innerJoin(categories, eq(categoryAttributes.categoryId, categories.id))
+            .where(and(
+              eq(categoryAttributes.categoryId, prod.categoryId),
+              eq(categories.storeId, storeId),
+              eq(categories.isActive, true),
+            )),
           db
             .select()
             .from(productVariants)
@@ -4354,7 +4438,7 @@ export function registerRoutes(app: Express): void {
         const [prod] = await db
           .select()
           .from(products)
-          .where(and(eq(products.id, productId), eq(products.storeId, storeId)))
+          .where(and(eq(products.id, productId), eq(products.storeId, storeId), eq(products.isActive, true)))
           .limit(1);
         if (!prod) {
           res.status(404).json({ error: 'الصنف غير موجود في متجرك' });
@@ -4375,6 +4459,26 @@ export function registerRoutes(app: Express): void {
           .select()
           .from(productVariants)
           .where(and(eq(productVariants.productId, prod.id), eq(productVariants.storeId, storeId)));
+        const [categoryAttrRows, allAttributes, storeRows] = await Promise.all([
+          db.select({ attributeId: categoryAttributes.attributeId })
+            .from(categoryAttributes)
+            .innerJoin(categories, eq(categoryAttributes.categoryId, categories.id))
+            .where(and(
+              eq(categoryAttributes.categoryId, prod.categoryId),
+              eq(categories.storeId, storeId),
+              eq(categories.isActive, true),
+            )),
+          loadAllAttributesWithValues(),
+          db.select({ storeType: stores.storeType }).from(stores).where(eq(stores.id, storeId)).limit(1),
+        ]);
+        const allowedAttributeIds = new Set(categoryAttrRows.map((row) => row.attributeId));
+        const storeType = storeRows[0]?.storeType || '';
+        const allowedAttributeValues = new Map<string, Set<string>>();
+        for (const attribute of allAttributes) {
+          if (!allowedAttributeIds.has(attribute.id)) continue;
+          const values = filterAttrValuesForStoreType(attribute.name, storeType, attribute.values);
+          allowedAttributeValues.set(attribute.name, new Set(values.map((value) => value.value)));
+        }
         const existingById = new Map(existingVars.map((v) => [v.id, v]));
         const keptIds = new Set<number>();
 
@@ -4395,6 +4499,11 @@ export function registerRoutes(app: Express): void {
             const key = String(k).trim();
             const val = String(v).trim();
             if (!key || !val) continue;
+            const allowedValues = allowedAttributeValues.get(key);
+            if (!allowedValues || !allowedValues.has(val)) {
+              res.status(400).json({ error: `الخاصية أو القيمة غير مرتبطة بقسم الصنف: ${key} — ${val}` });
+              return;
+            }
             cleanAttrs[key] = val;
             labelParts.push(`${key}: ${val}`);
           }
@@ -4493,14 +4602,20 @@ export function registerRoutes(app: Express): void {
           await db
             .update(productVariants)
             .set({ isActive: false })
-            .where(inArray(productVariants.id, toDeactivate));
+            .where(and(
+              eq(productVariants.productId, prod.id),
+              eq(productVariants.storeId, storeId),
+              inArray(productVariants.id, toDeactivate),
+            ));
         }
 
         if (savedVariants.length > 0) {
           const minPrice = Math.min(...savedVariants.map((v) => v.price));
           const currentPrice = Number(prod.price || 0);
           if (canEditVariantPrices && currentPrice <= 0) {
-            await db.update(products).set({ price: String(minPrice) }).where(eq(products.id, prod.id));
+            await db.update(products)
+              .set({ price: String(minPrice) })
+              .where(and(eq(products.id, prod.id), eq(products.storeId, storeId)));
           }
         }
 
@@ -4540,21 +4655,75 @@ export function registerRoutes(app: Express): void {
           return;
         }
 
-        // Delete the selected category. Product/order-item snapshots remain readable:
-        // order_items.product_id uses ON DELETE SET NULL and stores productName/priceAtPurchase.
-        await db.transaction(async (tx) => {
-          await tx.delete(categories).where(and(eq(categories.storeId, storeId), or(eq(categories.id, categoryId), eq(categories.parentId, categoryId))));
+        // Archive the selected category and its children. Hard deletion would cascade
+        // into products, ratings, favorites and variants, so preserve those records.
+        const archived = await db.transaction(async (tx) => {
+          const storeCategoryRows = await tx
+            .select({ id: categories.id, parentId: categories.parentId })
+            .from(categories)
+            .where(eq(categories.storeId, storeId));
+          // Archive the complete descendant tree, not only direct children.
+          // Catalogs may contain three levels, and leaving a grandchild active
+          // would expose products whose ancestor category has been retired.
+          const categoryIds = new Set<number>([categoryId]);
+          let changed = true;
+          while (changed) {
+            changed = false;
+            for (const row of storeCategoryRows) {
+              if (row.parentId !== null && categoryIds.has(row.parentId) && !categoryIds.has(row.id)) {
+                categoryIds.add(row.id);
+                changed = true;
+              }
+            }
+          }
+          const ids = Array.from(categoryIds);
+          const archivedProducts = await tx.update(products)
+            .set({ isActive: false })
+            .where(and(eq(products.storeId, storeId), inArray(products.categoryId, ids)))
+            .returning();
+          const archivedCategories = await tx.update(categories)
+            .set({ isActive: false })
+            .where(and(eq(categories.storeId, storeId), inArray(categories.id, ids)))
+            .returning();
+          return { archivedProducts, archivedCategories };
         });
+        await Promise.all([
+          ...archived.archivedCategories.map((category) => syncCategoryToSupabase({
+            id: category.id,
+            storeId: category.storeId,
+            name: category.name,
+            emoji: category.emoji,
+            sortOrder: category.sortOrder,
+            isActive: false,
+          }).catch((error) => {
+            console.error('Archived category mirror sync failed:', category.id, error);
+          })),
+          ...archived.archivedProducts.map((product) => syncProductToSupabase({
+          id: product.id,
+          storeId: product.storeId,
+          categoryId: product.categoryId,
+          name: product.name,
+          description: product.description,
+          price: product.price,
+          oldPrice: product.oldPrice,
+          imageUrl: product.imageUrl,
+          isActive: false,
+          isFeatured: product.isFeatured,
+          createdAt: product.createdAt,
+        }).catch((error) => {
+          console.error('Archived product mirror sync failed:', product.id, error);
+        })),
+        ]);
         await syncAuditToMerchantWhatsApp({
           storeId,
           actorIdentifier: access.actor,
           actorRole: access.isSuperAdmin ? 'super_admin' : 'owner',
-          action: 'CATEGORY_DELETED',
+          action: 'CATEGORY_DEACTIVATED',
           targetType: 'category',
           targetId: categoryId,
-          details: `حذف القسم: ${existing.name}`,
+          details: `تعطيل القسم: ${existing.name}`,
         });
-        res.json({ ok: true, message: 'تم حذف القسم والبيانات التابعة له' });
+        res.json({ ok: true, message: 'تم إخفاء القسم وأصنافه مع الحفاظ على السجلات السابقة' });
       } catch (error) {
         console.error('Delete category error:', error);
         res.status(500).json({ error: 'تعذر الحذف حالياً' });
@@ -4581,19 +4750,91 @@ export function registerRoutes(app: Express): void {
           return;
         }
         let stats: { sectionsAdded: number; groupsAdded: number; itemsAdded: number };
+        let retiredProducts: Array<typeof products.$inferSelect> = [];
+        let retiredCategories: Array<typeof categories.$inferSelect> = [];
         if (b.mode === 'replace') {
           if (!access.isOwner && !access.isSuperAdmin) {
             res.status(403).json({ error: 'استبدال كتالوج المتجر متاح للمالك فقط' });
             return;
           }
-          // Delete and reseed atomically. Historical order item snapshots remain readable.
-          stats = await db.transaction(async (tx) => {
-            await tx.delete(categories).where(eq(categories.storeId, storeId));
-            return applySectorTemplate3Level(storeId, sectorKey, tx);
+          // Retire the previous catalog instead of deleting it. Product ratings,
+          // favorites, variants and order history must remain linked to their original rows.
+          const replacement = await db.transaction(async (tx) => {
+            retiredProducts = await tx.update(products)
+              .set({ isActive: false })
+              .where(eq(products.storeId, storeId))
+              .returning();
+            retiredCategories = await tx.update(categories)
+              .set({ isActive: false })
+              .where(eq(categories.storeId, storeId))
+              .returning();
+            const applied = await applySectorTemplate3Level(storeId, sectorKey, tx);
+            return applied;
           });
+          stats = replacement;
         } else {
           stats = await applySectorTemplate3Level(storeId, sectorKey);
         }
+
+        // Keep the external catalog mirror aligned with the active rows after
+        // both append and replace operations. Sync failures are logged by the
+        // connector and do not roll back the authoritative PostgreSQL catalog.
+        const [activeCategories, activeProducts] = await Promise.all([
+          db.select().from(categories).where(and(eq(categories.storeId, storeId), eq(categories.isActive, true))),
+          db.select().from(products).where(and(eq(products.storeId, storeId), eq(products.isActive, true))),
+        ]);
+        await Promise.all([
+          ...retiredProducts.map((product) => syncProductToSupabase({
+            id: product.id,
+            storeId: product.storeId,
+            categoryId: product.categoryId,
+            name: product.name,
+            description: product.description,
+            price: product.price,
+            oldPrice: product.oldPrice,
+            imageUrl: product.imageUrl,
+            isActive: false,
+            isFeatured: product.isFeatured,
+            createdAt: product.createdAt,
+          }).catch((error) => {
+            console.error('Archived product mirror sync failed:', product.id, error);
+          })),
+          ...retiredCategories.map((category) => syncCategoryToSupabase({
+            id: category.id,
+            storeId: category.storeId,
+            name: category.name,
+            emoji: category.emoji,
+            sortOrder: category.sortOrder,
+            isActive: false,
+          }).catch((error) => {
+            console.error('Archived category mirror sync failed:', category.id, error);
+          })),
+          ...activeCategories.map((category) => syncCategoryToSupabase({
+            id: category.id,
+            storeId: category.storeId,
+            name: category.name,
+            emoji: category.emoji,
+            sortOrder: category.sortOrder,
+            isActive: true,
+          }).catch((error) => {
+            console.error('Active category mirror sync failed:', category.id, error);
+          })),
+          ...activeProducts.map((product) => syncProductToSupabase({
+            id: product.id,
+            storeId: product.storeId,
+            categoryId: product.categoryId,
+            name: product.name,
+            description: product.description,
+            price: product.price,
+            oldPrice: product.oldPrice,
+            imageUrl: product.imageUrl,
+            isActive: product.isActive,
+            isFeatured: product.isFeatured,
+            createdAt: product.createdAt,
+          }).catch((error) => {
+            console.error('Active product mirror sync failed:', product.id, error);
+          })),
+        ]);
 
         res.status(201).json({
           ...stats,
@@ -4674,7 +4915,7 @@ export function registerRoutes(app: Express): void {
       const [validCat] = await db
         .select({ id: categories.id })
         .from(categories)
-        .where(and(eq(categories.id, resolvedCatId), eq(categories.storeId, storeId)))
+        .where(and(eq(categories.id, resolvedCatId), eq(categories.storeId, storeId), eq(categories.isActive, true)))
         .limit(1);
       if (!validCat) {
         res.status(400).json({ error: 'القسم المختار غير موجود في متجرك' });
@@ -4907,13 +5148,30 @@ export function registerRoutes(app: Express): void {
           const [validCat] = await db
             .select({ id: categories.id })
             .from(categories)
-            .where(and(eq(categories.id, candCatId), eq(categories.storeId, storeId)))
+            .where(and(eq(categories.id, candCatId), eq(categories.storeId, storeId), eq(categories.isActive, true)))
             .limit(1);
           if (!validCat) {
             res.status(400).json({ error: 'القسم غير موجود في متجرك' });
             return;
           }
           nextCategoryId = validCat.id;
+        }
+
+        if (b.isActive === true) {
+          const categoryIdToActivate = nextCategoryId ?? existing.categoryId;
+          const [activeCategory] = await db
+            .select({ id: categories.id })
+            .from(categories)
+            .where(and(
+              eq(categories.id, categoryIdToActivate),
+              eq(categories.storeId, storeId),
+              eq(categories.isActive, true),
+            ))
+            .limit(1);
+          if (!activeCategory) {
+            res.status(400).json({ error: 'لا يمكن إظهار الصنف قبل تفعيل قسمه' });
+            return;
+          }
         }
 
         const [updated] = await db
@@ -4984,8 +5242,9 @@ export function registerRoutes(app: Express): void {
             imageUrl: updated.imageUrl,
             isActive: updated.isActive,
             isFeatured: updated.isFeatured,
-            createdAt: updated.createdAt,
-          }).catch(() => {});
+          }).catch((error) => {
+            console.error('Updated product mirror sync failed:', updated.id, error);
+          });
         }
 
         res.json({
@@ -5034,19 +5293,39 @@ export function registerRoutes(app: Express): void {
           return;
         }
 
-        await db.transaction(async (tx) => {
-          await tx.delete(products).where(and(eq(products.id, productId), eq(products.storeId, storeId)));
-        });
+        // Retire products instead of hard-deleting them: ratings, favorites,
+        // variants and historical order references must remain intact.
+        const [archivedProduct] = await db.transaction(async (tx) => tx.update(products)
+          .set({ isActive: false })
+          .where(and(eq(products.id, productId), eq(products.storeId, storeId)))
+          .returning());
+        if (archivedProduct) {
+          await syncProductToSupabase({
+            id: archivedProduct.id,
+            storeId: archivedProduct.storeId,
+            categoryId: archivedProduct.categoryId,
+            name: archivedProduct.name,
+            description: archivedProduct.description,
+            price: archivedProduct.price,
+            oldPrice: archivedProduct.oldPrice,
+            imageUrl: archivedProduct.imageUrl,
+            isActive: false,
+            isFeatured: archivedProduct.isFeatured,
+            createdAt: archivedProduct.createdAt,
+          }).catch((error) => {
+            console.error('Archived product mirror sync failed:', archivedProduct.id, error);
+          });
+        }
         await syncAuditToMerchantWhatsApp({
           storeId,
           actorIdentifier: access.actor,
           actorRole: access.isSuperAdmin ? 'super_admin' : 'owner',
-          action: 'PRODUCT_DELETED',
+          action: 'PRODUCT_DEACTIVATED',
           targetType: 'product',
           targetId: productId,
-          details: `حذف الصنف رقم ${productId}`,
+          details: `إخفاء الصنف رقم ${productId} مع الحفاظ على سجلاته السابقة`,
         });
-        res.json({ ok: true, message: 'تم حذف الصنف والبيانات التابعة له مع الاحتفاظ بتفاصيله داخل الطلبات السابقة' });
+        res.json({ ok: true, message: 'تم إخفاء الصنف عن الزبائن مع الحفاظ على التقييمات والمفضلة والطلبات السابقة' });
       } catch (error) {
         console.error('Delete product error:', error);
         res.status(500).json({ error: formatPgSaveError(error, 'خطأ في حذف الصنف') });

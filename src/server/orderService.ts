@@ -2,6 +2,7 @@ import { and, desc, eq, lt, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import { ensureOrdersClientRequestIdColumnSafe } from './dbBootstrap.ts';
 import {
+  categories,
   coupons,
   customers,
   notifications,
@@ -186,6 +187,18 @@ export async function createOrderTransaction(input: CreateOrderInput) {
 
       if (!prod || !prod.isActive) {
         throw new Error('أحد المنتجات غير متوفر حالياً في المتجر');
+      }
+      const [activeCategory] = await tx
+        .select({ id: categories.id })
+        .from(categories)
+        .where(and(
+          eq(categories.id, prod.categoryId),
+          eq(categories.storeId, store.id),
+          eq(categories.isActive, true),
+        ))
+        .limit(1);
+      if (!activeCategory) {
+        throw new Error(`القسم الخاص بالصنف "${prod.name}" غير متوفر حالياً`);
       }
       const reqVariantId =
         reqItem.variantId !== undefined && reqItem.variantId !== null && Number(reqItem.variantId) > 0
