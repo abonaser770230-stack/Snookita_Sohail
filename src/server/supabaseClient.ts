@@ -622,6 +622,7 @@ export async function syncCategoryToSupabase(row: {
   name: string;
   emoji?: string | null;
   sortOrder?: number | null;
+  isActive?: boolean | null;
   createdAt?: Date | string | null;
 }): Promise<SupabaseSyncResult> {
   const id = toBigIntId(row.id);
@@ -635,6 +636,7 @@ export async function syncCategoryToSupabase(row: {
       name: String(row.name || '').trim(),
       emoji: String(row.emoji || '🛒'),
       sort_order: Math.floor(Number(row.sortOrder || 0)),
+      is_active: row.isActive !== false,
       created_at: row.createdAt ? new Date(row.createdAt).toISOString() : new Date().toISOString(),
     },
     'id',
