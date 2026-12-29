@@ -267,6 +267,7 @@ export async function inspectSupabaseSchema(): Promise<{
     rowCount: number | null;
     sampleColumns: string[];
     error?: string;
+    state: 'present' | 'missing' | 'inaccessible' | 'error';
   }>;
   error?: string;
 }> {
@@ -348,11 +349,34 @@ export async function inspectSupabaseSchema(): Promise<{
           );
           sampleColumns = toProbe.filter((c) => found.includes(c));
         }
-        tables.push({ name, exists: true, httpStatus: resp.status, rowCount, sampleColumns });
+        tables.push({ name, exists: true, state: 'present', httpStatus: resp.status, rowCount, sampleColumns });
       } else {
+        let state: 'missing' | 'inaccessible' | 'error' = 'error';
+        let errorCode = '';
+        let errorMessage = '';
+        try {
+          const parsed = JSON.parse(raw || '{}') as { code?: unknown; message?: unknown; details?: unknown };
+          errorCode = String(parsed.code || '');
+          errorMessage = String(parsed.message || parsed.details || '');
+        } catch {
+          errorMessage = raw;
+        }
+        const normalizedError = errorMessage.toLowerCase();
+        if (
+          resp.status === 404 &&
+          (errorCode === 'PGRST205' ||
+            errorCode === '42P01' ||
+            normalizedError.includes('could not find the table') ||
+            normalizedError.includes('relation') && normalizedError.includes('does not exist'))
+        ) {
+          state = 'missing';
+        } else if (resp.status === 401 || resp.status === 403) {
+          state = 'inaccessible';
+        }
         tables.push({
           name,
           exists: false,
+          state,
           httpStatus: resp.status,
           rowCount: null,
           sampleColumns: [],
@@ -363,6 +387,7 @@ export async function inspectSupabaseSchema(): Promise<{
       tables.push({
         name,
         exists: false,
+        state: 'error',
         httpStatus: 0,
         rowCount: null,
         sampleColumns: [],
