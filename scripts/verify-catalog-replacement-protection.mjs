@@ -8,7 +8,9 @@ const hierarchyUi = fs.readFileSync('src/components/CatalogHierarchyManager.tsx'
 const quickViewsUi = fs.readFileSync('src/components/MerchantCatalogQuickViews.tsx', 'utf8');
 const routeStart = routes.indexOf("'/api/merchant/store/:storeId/apply-template'");
 assert.notEqual(routeStart, -1, 'template route exists');
-const route = routes.slice(routeStart, routeStart + 2600);
+const routeEnd = routes.indexOf('const validateMerchantImageUrl', routeStart);
+assert.notEqual(routeEnd, -1, 'template route boundary exists');
+const route = routes.slice(routeStart, routeEnd);
 const categoryDeleteStart = routes.indexOf("app.delete(\\n    '/api/merchant/store/:storeId/categories/:categoryId'");
 assert.notEqual(categoryDeleteStart, -1, 'merchant category delete route exists');
 const categoryDeleteEnd = routes.indexOf('\\n  );', categoryDeleteStart);
@@ -37,4 +39,4 @@ assert.match(routes, /eq\(categories\.id, candCatId\)[\s\S]*?eq\(categories\.isA
 assert.match(routes, /eq\(categories\.id, pid\)[\s\S]*?eq\(categories\.isActive, true\)/, 'category moves cannot target retired parents');
 assert.match(route, /activeCategories\.map\(\(category\) => syncCategoryToSupabase/, 'template categories are mirrored to Supabase');
 assert.match(route, /activeProducts\.map\(\(product\) => syncProductToSupabase/, 'template products are mirrored to Supabase');
-console.log('Catalog replacement checks: 23/23 passed');
+console.log('Catalog replacement checks: 27/27 passed');
