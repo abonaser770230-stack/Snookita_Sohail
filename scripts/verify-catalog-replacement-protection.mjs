@@ -7,7 +7,10 @@ const routeStart = routes.indexOf("'/api/merchant/store/:storeId/apply-template'
 assert.notEqual(routeStart, -1, 'template route exists');
 const route = routes.slice(routeStart, routeStart + 2600);
 assert.match(route, /b\.mode === 'replace'/, 'replace mode is explicitly supported');
-assert.match(route, /db\.transaction\(async \(tx\) => \{[\s\S]*?tx\.delete\(categories\)[\s\S]*?applySectorTemplate3Level\(storeId, sectorKey, tx\)/, 'replace deletion and template reseed are atomic');
+assert.match(route, /db\.transaction\(async \(tx\) => \{[\s\S]*?tx\.update\(products\)[\s\S]*?isActive: false[\s\S]*?tx\.update\(categories\)[\s\S]*?isActive: false[\s\S]*?applySectorTemplate3Level\(storeId, sectorKey, tx\)/, 'replace retires old catalog rows and reseeds atomically without deleting history');
+assert.doesNotMatch(route, /tx\.delete\(categories\)/, 'replace does not cascade-delete catalog history');
+assert.match(route, /CATEGORY_DEACTIVATED/, 'category removal is recorded as deactivation');
+assert.match(route, /inArray\(products\.categoryId, categoryIds\)/, 'category deactivation also hides products without deleting linked records');
 assert.match(seed, /executor: Pick<typeof db, 'select' \| 'insert'> = db/, 'template helper accepts transaction executor');
 assert.match(seed, /const existingCats = await executor[\s\S]*?const existingProds = await executor/, 'template reads run through transaction executor');
 assert.match(route, /applySectorTemplate3Level\(storeId, sectorKey\)/, 'template is reapplied after deletion');
