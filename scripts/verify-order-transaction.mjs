@@ -21,7 +21,7 @@ const checks = [
   ['delivery marks cash paid but preserves the existing wallet payment status', /if \(order\.paymentMethod === 'cash'\) paymentStatus = 'paid';/.test(source) && /let paymentStatus = order\.paymentStatus \|\| 'pending';/.test(source)],
   ['merchant payment confirmation is restricted to wallet orders and the same store', /WHERE id = \$1 AND store_id = \$2 AND payment_method = 'wallet'/.test(routes)],
   ['wallet payment confirmation is exposed in the merchant order detail UI', /تأكيد استلام الحوالة/.test(orderView) && /payment-confirm/.test(orderView) && /authFetch/.test(orderView)],
-  ['today order count is independent of the 100-row dashboard list and scoped to the store', source.includes('SELECT COUNT(*)::int AS count') && source.includes('WHERE store_id = ${storeId}') && source.includes('created_at >= ${todayStart}') && source.includes('created_at < ${tomorrowStart}') && source.includes('todayOrdersCountResult') && !source.includes('const todayOrdersCount = storeOrders.filter')],
+  ['today order count is independent of the 100-row dashboard list and scoped to the store', routes.includes('SELECT COUNT(*)::int AS count') && routes.includes('WHERE store_id = ${storeId}') && routes.includes('created_at >= ${todayStart}') && routes.includes('created_at < ${tomorrowStart}') && routes.includes('todayOrdersCountResult') && !routes.includes('const todayOrdersCount = storeOrders.filter')],
 ];
 let failed = false;
 for (const [label, passed] of checks) {
