@@ -3935,7 +3935,6 @@ export function registerRoutes(app: Express): void {
         whatsapp: updated.whatsapp || updated.ownerPhone || updated.phone,
         emergencyLocked: updated.emergencyLocked,
         status: updated.status,
-        createdAt: updated.createdAt,
       }).catch(() => {});
 
       const responseStore = access.isOwner || access.isSuperAdmin
@@ -4272,7 +4271,6 @@ export function registerRoutes(app: Express): void {
               emoji: category.emoji,
               sortOrder: category.sortOrder,
               isActive: false,
-              createdAt: category.createdAt,
             }).catch((error) => {
               console.error('Patched category archive mirror sync failed:', category.id, error);
             })),
@@ -4318,7 +4316,6 @@ export function registerRoutes(app: Express): void {
             emoji: updated.emoji,
             sortOrder: updated.sortOrder,
             isActive: updated.isActive,
-            createdAt: updated.createdAt,
           }).catch((error) => {
             console.error('Updated category mirror sync failed:', updated.id, error);
           });
@@ -4676,7 +4673,6 @@ export function registerRoutes(app: Express): void {
             emoji: category.emoji,
             sortOrder: category.sortOrder,
             isActive: false,
-            createdAt: category.createdAt,
           }).catch((error) => {
             console.error('Archived category mirror sync failed:', category.id, error);
           })),
@@ -4788,7 +4784,6 @@ export function registerRoutes(app: Express): void {
             emoji: category.emoji,
             sortOrder: category.sortOrder,
             isActive: false,
-            createdAt: category.createdAt,
           }).catch((error) => {
             console.error('Archived category mirror sync failed:', category.id, error);
           })),
@@ -4799,7 +4794,6 @@ export function registerRoutes(app: Express): void {
             emoji: category.emoji,
             sortOrder: category.sortOrder,
             isActive: true,
-            createdAt: category.createdAt,
           }).catch((error) => {
             console.error('Active category mirror sync failed:', category.id, error);
           })),
@@ -5209,7 +5203,6 @@ export function registerRoutes(app: Express): void {
             imageUrl: updated.imageUrl,
             isActive: updated.isActive,
             isFeatured: updated.isFeatured,
-            createdAt: updated.createdAt,
           }).catch(() => {});
         }
 
