@@ -2101,9 +2101,13 @@ export function registerRoutes(app: Express): void {
              AND parent.store_id = child.store_id
           )
           SELECT 1
-          FROM category_ancestors
-          HAVING COUNT(*) FILTER (WHERE id = products.category_id) = 1
-            AND COUNT(*) FILTER (WHERE COALESCE(is_active, TRUE) = FALSE) = 0
+          FROM category_ancestors leaf
+          WHERE leaf.id = products.category_id
+            AND NOT EXISTS (
+              SELECT 1
+              FROM category_ancestors inactive
+              WHERE COALESCE(inactive.is_active, TRUE) = FALSE
+            )
         )`);
       } else {
         // Compatibility with older schemas that do not yet expose category hierarchy.
