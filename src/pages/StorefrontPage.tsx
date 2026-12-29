@@ -151,6 +151,11 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
   const [historyStack, setHistoryStack] = useState<ViewStep[]>([]);
 
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [couponCode, setCouponCode] = useState('');
+  const [appliedCouponCode, setAppliedCouponCode] = useState('');
+  const [couponDiscount, setCouponDiscount] = useState(0);
+  const [couponBusy, setCouponBusy] = useState(false);
+  const [couponFeedback, setCouponFeedback] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
   const [trackCode, setTrackCode] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'best_selling' | 'top_rated' | 'price_asc' | 'price_desc'>('best_selling');
@@ -466,7 +471,7 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
     [cart],
   );
   const deliveryFee = data?.store.deliveryFee || 0;
-  const grandTotal = subtotal + deliveryFee;
+  const grandTotal = Math.max(0, subtotal - couponDiscount) + deliveryFee;
 
   const visibleProducts = useMemo(() => {
     if (!data) return [];
@@ -610,6 +615,26 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
     }
   };
 
+  const handleApplyCoupon = async () => {
+    if (!data || !couponCode.trim() || couponBusy) return;
+    setCouponBusy(true);
+    setCouponFeedback(null);
+    try {
+      const res = await fetch(`/api/store/${encodeURIComponent(data.store.storeCode)}/validate-coupon`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: couponCode.trim(), subtotal }) });
+      const json = await res.json().catch(() => ({})) as { valid?: boolean; code?: string; discount?: number; error?: string };
+      if (!res.ok || !json.valid || !json.code || !Number.isFinite(Number(json.discount))) throw new Error(json.error || 'تعذر تطبيق كود الخصم');
+      setAppliedCouponCode(json.code);
+      setCouponCode(json.code);
+      setCouponDiscount(Math.min(subtotal, Math.max(0, Number(json.discount))));
+      setCouponFeedback({ type: 'ok', msg: `تم تطبيق الخصم: ${formatYER(Number(json.discount))}` });
+    } catch (err) {
+      setAppliedCouponCode(''); setCouponDiscount(0);
+      setCouponFeedback({ type: 'err', msg: err instanceof Error ? err.message : 'تعذر التحقق من كود الخصم' });
+    } finally { setCouponBusy(false); }
+  };
+
+  const handleRemoveCoupon = () => { setCouponCode(''); setAppliedCouponCode(''); setCouponDiscount(0); setCouponFeedback(null); };
+
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!data || cart.length === 0 || submittingRef.current) return;
@@ -646,6 +671,7 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
           walletType: payOption.isWallet ? payOption.label : '',
           paymentReference: payReference,
           paymentReceiptUrl: payReceiptUrl,
+          couponCode: appliedCouponCode || undefined,
           clientRequestId: clientRequestIdRef.current,
         }),
       });
@@ -653,6 +679,7 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
       if (!res.ok) throw new Error(json.error || 'تعذر إرسال الطلب');
 
       const orderNumber = json.order?.orderNumber || '';
+      const finalOrderTotal = Number(json.order?.total ?? grandTotal);
       const itemsText = cart
         .map(
           (c) =>
@@ -666,10 +693,11 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
         `الموقع: ${custAddress}`,
         `الطلبات:\n${itemsText}`,
         `الدفع: ${payOption.label}${payReference ? ` (${payReference})` : ''}`,
-        `الإجمالي: ${formatYER(grandTotal)}`,
+        ...(appliedCouponCode ? [`كود الخصم: ${appliedCouponCode}`, `قيمة الخصم: ${formatYER(couponDiscount)}`] : []),
+        `الإجمالي: ${formatYER(finalOrderTotal)}`,
       ].join('\n');
 
-      setConfirmedOrder({ orderNumber, total: grandTotal, waMessage });
+      setConfirmedOrder({ orderNumber, total: finalOrderTotal, waMessage });
       clientRequestIdRef.current = '';
       setCart([]);
       showOrderToast('تم ارسال الطلب');
@@ -1650,6 +1678,16 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({ identifier, onNa
                       <MapPin className="w-4 h-4 text-[#25D366]" />
                       <span>{locating ? 'جاري التقاط موقعك...' : 'إرفاق موقعي الحالي (GPS)'}</span>
                     </button>
+                  </div>
+
+                  <div className="space-y-2 rounded-xl border border-[#DCE3E8] bg-[#FFFFFF] p-3">
+                    <label className="block text-xs font-bold text-[#075E54]" htmlFor="storefront-coupon-code">كود الخصم (إن وجد)</label>
+                    <div className="flex gap-2">
+                      <input id="storefront-coupon-code" type="text" value={couponCode} onChange={(e) => { setCouponCode(e.target.value.toUpperCase()); if (appliedCouponCode) handleRemoveCoupon(); }} placeholder="أدخل كود الخصم" autoComplete="off" className="min-w-0 flex-1 rounded-xl border border-[#D1DCE2] bg-[#FFFFFF] px-3 py-2.5 text-sm font-bold text-[#075E54]" />
+                      <button type="button" disabled={couponBusy || !couponCode.trim()} onClick={handleApplyCoupon} className="rounded-xl bg-[#075E54] px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{couponBusy ? 'جارٍ التحقق...' : 'تطبيق'}</button>
+                    </div>
+                    {couponFeedback && <p className={`text-xs font-bold ${couponFeedback.type === 'ok' ? 'text-[#047857]' : 'text-[#991B1B]'}`}>{couponFeedback.msg}</p>}
+                    {appliedCouponCode && <button type="button" onClick={handleRemoveCoupon} className="text-xs font-bold text-[#991B1B]">إزالة كود الخصم</button>}
                   </div>
 
                   {/* All 8 Payment Methods */}
