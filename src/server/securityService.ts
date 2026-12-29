@@ -942,7 +942,7 @@ export async function setSuperAdminPatternFirstTime(params: {
     action: 'SUPER_ADMIN_PATTERN_SET',
     targetType: 'merchant_account',
     targetId: acc.id,
-    details: `تم تعيين كلمة سر النمط المشفرة للأدمن الرئيسي عبر (${raw})`,
+    details: `تم تعيين قيمة تحقق نمط الأدمن الرئيسي عبر (${raw})`,
   });
 }
 
