@@ -25,7 +25,7 @@ const patchStart = routes.indexOf("app.patch(\n    '/api/merchant/store/:storeId
 const patchEnd = patchStart < 0 ? -1 : routes.indexOf("\n  );", patchStart);
 const patchRoute = patchStart >= 0 && patchEnd >= 0 ? routes.slice(patchStart, patchEnd + 5) : '';
 const patchChecks = [
-  ['category PATCH deactivation archives descendants in a transaction', /b\.isActive === false[\s\S]*?db\.transaction[\s\S]*?while \(changed\)/.test(patchRoute)],
+  ['category PATCH deactivation archives descendants in a transaction', /db\.transaction[\s\S]*?b\.isActive === false[\s\S]*?while \(changed\)/.test(patchRoute)],
   ['category PATCH deactivation archives linked products', /archivedProducts = await tx\.update\(products\)[\s\S]*?isActive: false[\s\S]*?inArray\(products\.categoryId, categoryIds\)/.test(patchRoute)],
   ['category PATCH mirrors archived categories and products', /archivedCategories\.map\(\(category\) => syncCategoryToSupabase[\s\S]*?archivedProducts\.map\(\(product\) => syncProductToSupabase/.test(patchRoute)],
 ];
