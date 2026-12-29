@@ -29,6 +29,7 @@ const checks = [
   ['admin store application list exposes pending and provisioning-failed applications', routes.includes("inArray(storeApplications.status, ['pending', 'provisioning_failed'])")],
   ['merchant cannot submit a store application until account approval is approved', /app\.post\('\/api\/merchant\/create-store'[\s\S]*?account\.approvalStatus !== 'approved'[\s\S]*?locked\.approvalStatus !== 'approved'/.test(routes)],
   ['privacy copy does not falsely claim passwords are encrypted or that merchant login is email OTP already', !legal.includes('كلمات المرور مشفرة') && legal.includes('رموز تحقق مؤقتة للهاتف')],
+  ['pattern password UI describes scrypt verification rather than reversible encryption', !fs.readFileSync('src/pages/SetPasswordPage.tsx', 'utf8').includes('يتم تشفير النمط') && security.includes('crypto.scryptSync')],
 ];
 
 let failed = false;
