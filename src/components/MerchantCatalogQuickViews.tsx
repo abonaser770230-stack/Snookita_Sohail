@@ -212,11 +212,16 @@ export const MerchantCatalogQuickViews: React.FC<MerchantCatalogQuickViewsProps>
   const [newVarSelections, setNewVarSelections] = useState<Record<string, string>>({});
   const [newVarPrice, setNewVarPrice] = useState('');
 
+  const activeCategories = useMemo(
+    () => categories.filter((category) => category.isActive !== false),
+    [categories],
+  );
+
   const catById = useMemo(() => {
     const m = new Map<number, MerchantQuickCategory>();
-    for (const c of categories) m.set(c.id, c);
+    for (const c of activeCategories) m.set(c.id, c);
     return m;
-  }, [categories]);
+  }, [activeCategories]);
 
   const countItemsInCat = (catId: number) =>
     products.filter((p) => p.categoryId === catId).length;
@@ -225,9 +230,9 @@ export const MerchantCatalogQuickViews: React.FC<MerchantCatalogQuickViewsProps>
 
   const filteredCategories = useMemo(() => {
     return normSearch
-      ? categories.filter((c) => c.name.toLowerCase().includes(normSearch))
-      : categories;
-  }, [categories, normSearch]);
+      ? activeCategories.filter((c) => c.name.toLowerCase().includes(normSearch))
+      : activeCategories;
+  }, [activeCategories, normSearch]);
 
   const enrichedProducts = useMemo(() => {
     return products.map((p) => {
@@ -239,7 +244,9 @@ export const MerchantCatalogQuickViews: React.FC<MerchantCatalogQuickViewsProps>
   const filteredProducts = useMemo(() => {
     // Products whose category has been retired are kept in storage for history,
     // but are excluded from the active merchant catalog views.
-    const activeCatalogProducts = enrichedProducts.filter((product) => catById.has(product.categoryId));
+    const activeCatalogProducts = enrichedProducts.filter(
+      (product) => product.isActive !== false && catById.has(product.categoryId),
+    );
     let base = catFilterId
       ? activeCatalogProducts.filter((p) => p.categoryId === catFilterId)
       : activeCatalogProducts;
