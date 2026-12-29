@@ -4191,7 +4191,6 @@ export function registerRoutes(app: Express): void {
         parentId: created.parentId,
         level: created.level,
         imageUrl: created.imageUrl,
-        thumbUrl: created.thumbUrl,
         sortOrder: created.sortOrder,
       }).catch(() => {});
 
@@ -4373,9 +4372,6 @@ export function registerRoutes(app: Express): void {
             parentId: updated.parentId,
             level: updated.level,
             imageUrl: updated.imageUrl,
-        thumbUrl: updated.thumbUrl,
-            thumbUrl: updated.thumbUrl,
-          thumbUrl: updated.thumbUrl,
             sortOrder: updated.sortOrder,
             isActive: updated.isActive,
           }).catch((error) => {
