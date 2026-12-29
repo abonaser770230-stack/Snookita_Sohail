@@ -5170,6 +5170,33 @@ export function registerRoutes(app: Express): void {
         const nextCost =
           b.costPrice !== undefined ? String(Math.max(0, Number(b.costPrice) || 0)) : undefined;
 
+        // Preserve the previous selling price when a merchant lowers the price,
+        // so the storefront can show a genuine sale price. Clear stale sale prices
+        // when the price is raised or removed. Explicit oldPrice remains supported
+        // for owner/admin edits, but must be a valid amount above the current price.
+        let nextOldPrice: string | null | undefined = undefined;
+        if (b.oldPrice !== undefined) {
+          if (b.oldPrice === null || String(b.oldPrice).trim() === '' || Number(b.oldPrice) === 0) {
+            nextOldPrice = null;
+          } else {
+            const parsedOldPrice = Number(String(b.oldPrice).trim());
+            const effectivePrice = nextPrice !== undefined
+              ? Number(nextPrice || 0)
+              : Number(existing.price || 0);
+            if (!Number.isFinite(parsedOldPrice) || parsedOldPrice <= effectivePrice) {
+              res.status(400).json({ error: 'السعر السابق يجب أن يكون أكبر من سعر البيع الحالي' });
+              return;
+            }
+            nextOldPrice = String(parsedOldPrice);
+          }
+        } else if (nextPrice !== undefined) {
+          const previousPrice = Number(existing.price || 0);
+          const updatedPrice = Number(nextPrice || 0);
+          nextOldPrice = previousPrice > updatedPrice && updatedPrice > 0
+            ? String(previousPrice)
+            : null;
+        }
+
 
         let nextUnitId: number | null | undefined = undefined;
         let nextUnitName: string | undefined = undefined;
@@ -5255,8 +5282,7 @@ export function registerRoutes(app: Express): void {
             description: nextDesc,
             price: nextPrice,
             costPrice: nextCost,
-            oldPrice:
-              b.oldPrice !== undefined ? (b.oldPrice ? String(Number(b.oldPrice)) : null) : undefined,
+            oldPrice: nextOldPrice,
             imageUrl: nextImage,
             thumbUrl: nextThumb,
             isActive: b.isActive !== undefined ? Boolean(b.isActive) : undefined,
