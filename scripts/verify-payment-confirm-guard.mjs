@@ -11,6 +11,7 @@ const checks = [
   ['make repeated confirmation idempotent', /payment_status IS DISTINCT FROM 'paid'/.test(route)],
   ['audit only when an update actually occurred', /if \(updated\) \{[\s\S]*ORDER_PAYMENT_CONFIRMED/.test(route)],
   ['return a conflict instead of false success when no order was updated', /if \(!updated\) \{[\s\S]*res\.status\(409\)\.json/.test(route)],
+  ['sync confirmed wallet payment status to Supabase', /syncOrderPaymentStatusToSupabase\(updated\.id, 'paid'\)/.test(route)],
 ];
 for (const [name, ok] of checks) console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`);
 if (checks.some(([, ok]) => !ok)) process.exit(1);

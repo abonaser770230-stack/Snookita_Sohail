@@ -799,6 +799,44 @@ export async function syncOrderToSupabase(
   return res;
 }
 
+export async function syncOrderPaymentStatusToSupabase(
+  orderId: number,
+  paymentStatus: 'pending' | 'paid' | 'failed' | 'refunded',
+): Promise<SupabaseSyncResult> {
+  const id = toBigIntId(orderId);
+  if (!id) return { ok: false, table: 'orders', error: 'order id غير صالح' };
+  const url = getSupabaseUrl();
+  const key = getSupabaseServerKey();
+  if (!key) return { ok: false, table: 'orders', id, error: 'SUPABASE_SERVICE_ROLE_KEY غير موجود' };
+  try {
+    // Probe the exact column first because the remote mirror schema may not expose it.
+    const probe = await fetch(`${url}/rest/v1/orders?select=payment_status&id=eq.${id}&limit=0`, {
+      method: 'GET', headers: buildSupabaseHeaders(key),
+    });
+    if (!probe.ok) {
+      const raw = await probe.text().catch(() => '');
+      return { ok: false, table: 'orders', id, error: `Supabase payment_status probe HTTP ${probe.status}: ${sanitizeSupabaseText(raw)}` };
+    }
+    const response = await fetch(`${url}/rest/v1/orders?id=eq.${id}`, {
+      method: 'PATCH',
+      headers: buildSupabaseHeaders(key, { Prefer: 'return=representation' }),
+      body: JSON.stringify({ payment_status: paymentStatus }),
+    });
+    const raw = await response.text().catch(() => '');
+    if (!response.ok) {
+      return { ok: false, table: 'orders', id, error: `Supabase payment_status update HTTP ${response.status}: ${sanitizeSupabaseText(raw)}` };
+    }
+    let rows: unknown = [];
+    try { rows = JSON.parse(raw || '[]'); } catch { rows = []; }
+    if (!Array.isArray(rows) || rows.length === 0) {
+      return { ok: false, table: 'orders', id, error: 'Supabase orders row was not found; payment status was not mirrored' };
+    }
+    return { ok: true, table: 'orders', id };
+  } catch (err) {
+    return { ok: false, table: 'orders', id, error: `Supabase payment_status network error: ${sanitizeSupabaseText(err instanceof Error ? err.message : String(err))}` };
+  }
+}
+
 export async function syncOtpChallengeToSupabase(_row: {
   id?: number | null;
   accountId?: number | null;
