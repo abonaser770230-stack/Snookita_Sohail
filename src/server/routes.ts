@@ -4220,18 +4220,79 @@ export function registerRoutes(app: Express): void {
           }
         }
 
-        const [updated] = await db
-          .update(categories)
-          .set({
-            name: nextName,
-            emoji: b.emoji !== undefined ? String(b.emoji).trim().slice(0, 8) : undefined,
-            imageUrl: nextImageUrl,
-            isActive: b.isActive !== undefined ? Boolean(b.isActive) : undefined,
-            parentId: nextParentId,
-            level: nextLevel,
-          })
-          .where(and(eq(categories.id, categoryId), eq(categories.storeId, storeId)))
-          .returning();
+        const { updated, archivedCategories, archivedProducts } = await db.transaction(async (tx) => {
+          let categoryIds = [categoryId];
+          let archivedProducts: Array<typeof products.$inferSelect> = [];
+          let archivedCategories: Array<typeof categories.$inferSelect> = [];
+          if (b.isActive === false) {
+            const rows = await tx.select({ id: categories.id, parentId: categories.parentId })
+              .from(categories)
+              .where(eq(categories.storeId, storeId));
+            const ids = new Set<number>([categoryId]);
+            let changed = true;
+            while (changed) {
+              changed = false;
+              for (const row of rows) {
+                if (row.parentId !== null && ids.has(row.parentId) && !ids.has(row.id)) {
+                  ids.add(row.id);
+                  changed = true;
+                }
+              }
+            }
+            categoryIds = Array.from(ids);
+            archivedProducts = await tx.update(products)
+              .set({ isActive: false })
+              .where(and(eq(products.storeId, storeId), inArray(products.categoryId, categoryIds)))
+              .returning();
+            archivedCategories = await tx.update(categories)
+              .set({ isActive: false })
+              .where(and(eq(categories.storeId, storeId), inArray(categories.id, categoryIds)))
+              .returning();
+          }
+          const [updated] = await tx
+            .update(categories)
+            .set({
+              name: nextName,
+              emoji: b.emoji !== undefined ? String(b.emoji).trim().slice(0, 8) : undefined,
+              imageUrl: nextImageUrl,
+              isActive: b.isActive !== undefined ? Boolean(b.isActive) : undefined,
+              parentId: nextParentId,
+              level: nextLevel,
+            })
+            .where(and(eq(categories.id, categoryId), eq(categories.storeId, storeId)))
+            .returning();
+          return { updated, archivedCategories, archivedProducts };
+        });
+        if (b.isActive === false) {
+          await Promise.all([
+            ...archivedCategories.map((category) => syncCategoryToSupabase({
+              id: category.id,
+              storeId: category.storeId,
+              name: category.name,
+              emoji: category.emoji,
+              sortOrder: category.sortOrder,
+              isActive: false,
+              createdAt: category.createdAt,
+            }).catch((error) => {
+              console.error('Patched category archive mirror sync failed:', category.id, error);
+            })),
+            ...archivedProducts.map((product) => syncProductToSupabase({
+              id: product.id,
+              storeId: product.storeId,
+              categoryId: product.categoryId,
+              name: product.name,
+              description: product.description,
+              price: product.price,
+              oldPrice: product.oldPrice,
+              imageUrl: product.imageUrl,
+              isActive: false,
+              isFeatured: product.isFeatured,
+              createdAt: product.createdAt,
+            }).catch((error) => {
+              console.error('Patched category product archive mirror sync failed:', product.id, error);
+            })),
+          ]);
+        }
 
         let savedAttrIds: number[] | undefined = undefined;
         if (Array.isArray(b.attributeIds)) {
@@ -4249,14 +4310,18 @@ export function registerRoutes(app: Express): void {
           }
         }
 
-        if (updated) {
+        if (updated && b.isActive !== false) {
           await syncCategoryToSupabase({
             id: updated.id,
             storeId: updated.storeId,
             name: updated.name,
             emoji: updated.emoji,
             sortOrder: updated.sortOrder,
-          }).catch(() => {});
+            isActive: updated.isActive,
+            createdAt: updated.createdAt,
+          }).catch((error) => {
+            console.error('Updated category mirror sync failed:', updated.id, error);
+          });
         }
 
         res.json({
