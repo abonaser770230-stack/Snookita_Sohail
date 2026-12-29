@@ -669,7 +669,7 @@ export const CatalogHierarchyManager: React.FC<CatalogHierarchyManagerProps> = (
       {pendingDelete && (
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 rounded-2xl bg-[#FEF2F2] border border-[#DC2626]/30 text-[#991B1B]">
           <p className="text-xs font-bold">
-            تأكيد أرشفة «{pendingDelete.label}»
+            تأكيد إخفاء «{pendingDelete.label}»
             {pendingDelete.type === 'category' ? ' وجميع العناصر التابعة له داخل متجرك؟' : '؟'}
           </p>
           <div className="flex items-center gap-2">
@@ -1342,10 +1342,10 @@ export const CatalogHierarchyManager: React.FC<CatalogHierarchyManagerProps> = (
                           setPendingDelete({ type: 'product', id: prod.id, label: prod.name })
                         }
                         className="px-2.5 py-2 rounded-lg bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#DC2626]/20 text-[#991B1B] text-xs font-bold inline-flex items-center gap-1"
-                        title="أرشفة الصنف"
+                        title="إخفاء الصنف"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                        <span>أرشفة</span>
+                        <span>إخفاء</span>
                       </button>
                     </div>
                   </article>
