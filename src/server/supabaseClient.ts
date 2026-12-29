@@ -365,8 +365,7 @@ export async function inspectSupabaseSchema(): Promise<{
         const normalizedError = errorMessage.toLowerCase();
         if (
           resp.status === 404 &&
-          (errorCode === 'PGRST205' ||
-            errorCode === '42P01' ||
+          (errorCode === '42P01' ||
             normalizedError.includes('could not find the table') ||
             normalizedError.includes('relation') && normalizedError.includes('does not exist'))
         ) {
