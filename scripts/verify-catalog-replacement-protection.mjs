@@ -29,6 +29,9 @@ assert.match(audit, /product_category_cross_store/, 'audit checks product/catego
 assert.match(merchantPage, /category\.isActive !== false/, 'merchant overview excludes retired categories');
 assert.match(hierarchyUi, /activeCategories = useMemo[\s\S]*?category\.isActive !== false/, 'hierarchy editor excludes retired categories');
 assert.match(quickViewsUi, /activeCatalogProducts = enrichedProducts\.filter\(\(product\) => catById\.has\(product\.categoryId\)\)/, 'quick views exclude products under retired categories');
+assert.match(routes, /eq\(categories\.id, resolvedCatId\)[\s\S]*?eq\(categories\.isActive, true\)/, 'new products cannot be assigned to retired categories');
+assert.match(routes, /eq\(categories\.id, candCatId\)[\s\S]*?eq\(categories\.isActive, true\)/, 'product moves cannot target retired categories');
+assert.match(routes, /eq\(categories\.id, pid\)[\s\S]*?eq\(categories\.isActive, true\)/, 'category moves cannot target retired parents');
 assert.match(route, /activeCategories\.map\(\(category\) => syncCategoryToSupabase/, 'template categories are mirrored to Supabase');
 assert.match(route, /activeProducts\.map\(\(product\) => syncProductToSupabase/, 'template products are mirrored to Supabase');
-console.log('Catalog replacement checks: 20/20 passed');
+console.log('Catalog replacement checks: 23/23 passed');
