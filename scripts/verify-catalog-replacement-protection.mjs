@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 const routes = fs.readFileSync('src/server/routes.ts', 'utf8');
+const supabase = fs.readFileSync('src/server/supabaseClient.ts', 'utf8');
 const seed = fs.readFileSync('src/server/seed.ts', 'utf8');
 const audit = fs.readFileSync('scripts/audit-tenant-integrity.sql', 'utf8');
 const merchantPage = fs.readFileSync('src/pages/StoreAdminPage.tsx', 'utf8');
@@ -22,6 +23,9 @@ assert.match(route, /retiredProducts\.map\(\(product\) => syncProductToSupabase[
 assert.match(route, /db\.transaction\(async \(tx\) => \{[\s\S]*?tx\.update\(products\)[\s\S]*?isActive: false[\s\S]*?tx\.update\(categories\)[\s\S]*?isActive: false[\s\S]*?applySectorTemplate3Level\(storeId, sectorKey, tx\)/, 'replace retires old catalog rows and reseeds atomically without deleting history');
 assert.doesNotMatch(route, /tx\.delete\(categories\)/, 'replace does not cascade-delete catalog history');
 assert.match(categoryDeleteRoute, /CATEGORY_DEACTIVATED/, 'category removal is recorded as deactivation');
+assert.match(categoryDeleteRoute, /archivedCategories\.map\(\(category\) => syncCategoryToSupabase[\s\S]*?isActive: false/, 'category deactivation propagates inactive state to external mirror');
+assert.match(supabase, /export async function syncCategoryToSupabase[\s\S]*?is_active: row\.isActive !== false/, 'category mirror persists active state');
+assert.match(route, /retiredCategories = await tx\.update\(categories\)[\s\S]*?\.returning\(\)/, 'replace captures retired categories for mirror synchronization');
 assert.match(categoryDeleteRoute, /inArray\(products\.categoryId, ids\)/, 'category deactivation also hides products without deleting linked records');
 assert.match(seed, /executor: Pick<typeof db, 'select' \| 'insert'> = db/, 'template helper accepts transaction executor');
 assert.match(seed, /const existingCats = await executor[\s\S]*?const existingProds = await executor/, 'template reads run through transaction executor');
@@ -39,4 +43,4 @@ assert.match(routes, /eq\(categories\.id, candCatId\)[\s\S]*?eq\(categories\.isA
 assert.match(routes, /eq\(categories\.id, pid\)[\s\S]*?eq\(categories\.isActive, true\)/, 'category moves cannot target retired parents');
 assert.match(route, /activeCategories\.map\(\(category\) => syncCategoryToSupabase/, 'template categories are mirrored to Supabase');
 assert.match(route, /activeProducts\.map\(\(product\) => syncProductToSupabase/, 'template products are mirrored to Supabase');
-console.log('Catalog replacement checks: 27/27 passed');
+console.log('Catalog replacement checks: 30/30 passed');
