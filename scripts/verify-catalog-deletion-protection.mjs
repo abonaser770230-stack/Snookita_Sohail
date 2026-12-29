@@ -28,7 +28,8 @@ const patchChecks = [
   ['category PATCH deactivation archives descendants in a transaction', /db\.transaction[\s\S]*?b\.isActive === false[\s\S]*?while \(changed\)/.test(patchRoute)],
   ['category PATCH deactivation archives linked products', /archivedProducts = await tx\.update\(products\)[\s\S]*?isActive: false[\s\S]*?inArray\(products\.categoryId, categoryIds\)/.test(patchRoute)],
   ['category PATCH mirrors archived categories and products', /archivedCategories\.map\(\(category\) => syncCategoryToSupabase[\s\S]*?archivedProducts\.map\(\(product\) => syncProductToSupabase/.test(patchRoute)],
+  ['product PATCH cannot reactivate a product under an inactive category', /if \(b\.isActive === true\)[\s\S]*?eq\(categories\.id, categoryIdToActivate\)[\s\S]*?eq\(categories\.isActive, true\)/.test(routes)],
 ];
 for (const [label, ok] of patchChecks) { console.log(`${ok ? 'PASS' : 'FAIL'} category PATCH: ${label}`); if (!ok) failed = true; }
 if (failed) process.exit(1);
-console.log('Catalog deactivation checks: 16/16 passed');
+console.log('Catalog deactivation checks: 17/17 passed');
