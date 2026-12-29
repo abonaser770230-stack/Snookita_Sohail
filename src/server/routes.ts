@@ -3090,11 +3090,35 @@ export function registerRoutes(app: Express): void {
           return;
         }
         const prodCheck = await pool.query(
-          `SELECT id FROM public.products WHERE id = $1 AND store_id = $2 AND is_active = true LIMIT 1`,
+          `SELECT id, category_id FROM public.products WHERE id = $1 AND store_id = $2 AND is_active = true LIMIT 1`,
           [productId, store.id],
         );
-        if (!prodCheck.rows?.[0]?.id) {
+        const productRow = prodCheck.rows?.[0] as { id?: number; category_id?: number } | undefined;
+        if (!productRow?.id) {
           res.status(404).json({ error: 'الصنف غير موجود' });
+          return;
+        }
+
+        // This endpoint must enforce the same category visibility rules as the storefront feed.
+        // Otherwise a stale page or direct request could still retrieve options for a retired item.
+        const categoryChainResult = await pool.query(
+          `WITH RECURSIVE category_ancestors AS (
+             SELECT id, parent_id, store_id, is_active
+             FROM public.categories
+             WHERE id = $1 AND store_id = $2
+             UNION
+             SELECT parent.id, parent.parent_id, parent.store_id, parent.is_active
+             FROM public.categories parent
+             INNER JOIN category_ancestors child
+               ON parent.id = child.parent_id
+              AND parent.store_id = child.store_id
+           )
+           SELECT id, is_active FROM category_ancestors`,
+          [productRow.category_id, store.id],
+        );
+        const categoryChain = categoryChainResult.rows as Array<{ id: number | string; is_active: boolean | null }>;
+        if (categoryChain.length === 0 || categoryChain.some((category) => category.is_active === false)) {
+          res.status(404).json({ error: 'الصنف غير متوفر حالياً' });
           return;
         }
         const vars = await db
