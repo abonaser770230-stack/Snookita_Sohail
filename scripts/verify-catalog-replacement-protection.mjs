@@ -52,7 +52,12 @@ assert.match(publicVariantsRoute, /SELECT id, category_id FROM public\.products[
 const updateProductStart = routes.indexOf("app.patch(\n    '/api/merchant/store/:storeId/products/:productId'");
 assert.notEqual(updateProductStart, -1, 'merchant product update route exists');
 assert.ok(routes.indexOf('isCategoryAncestorChainActive(storeId, candCatId)', updateProductStart) > updateProductStart, 'product moves cannot target retired or invalid ancestor categories');
-assert.match(routes, /eq\(categories\.id, pid\)[\s\S]*?eq\(categories\.isActive, true\)/, 'category moves cannot target retired parents');
+const categoryCreateStart = routes.indexOf("app.post('/api/merchant/store/:storeId/categories'");
+assert.notEqual(categoryCreateStart, -1, 'merchant category creation route exists');
+assert.ok(routes.indexOf('isCategoryAncestorChainActive(storeId, rawParentId)', categoryCreateStart) > categoryCreateStart, 'new categories cannot be assigned below retired or invalid parents');
+const categoryUpdateStart = routes.indexOf("app.patch(\n    '/api/merchant/store/:storeId/categories/:categoryId'");
+assert.notEqual(categoryUpdateStart, -1, 'merchant category update route exists');
+assert.ok(routes.indexOf('isCategoryAncestorChainActive(storeId, pid)', categoryUpdateStart) > categoryUpdateStart, 'category moves cannot target retired or invalid parents');
 assert.match(route, /activeCategories\.map\(\(category\) => syncCategoryToSupabase/, 'template categories are mirrored to Supabase');
 assert.match(route, /activeProducts\.map\(\(product\) => syncProductToSupabase/, 'template products are mirrored to Supabase');
 console.log('Catalog replacement checks: 35/35 passed');
