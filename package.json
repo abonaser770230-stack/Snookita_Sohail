@@ -20,6 +20,7 @@
     "test:supabase-schema-diagnostics": "node scripts/verify-supabase-schema-diagnostics.mjs",
     "test:backup": "node scripts/verify-backup-validation.mjs",
     "test:store-delete": "node scripts/verify-store-deletion-protection.mjs",
+    "test:bot-cart-prices": "node scripts/verify-bot-cart-current-prices.mjs",
     "test:catalog-protection": "node scripts/verify-catalog-replacement-protection.mjs",
     "test:financial-history": "node scripts/verify-financial-history-protection.mjs",
     "test:backup-metadata": "node scripts/verify-backup-metadata.mjs",
