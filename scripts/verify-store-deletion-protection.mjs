@@ -10,8 +10,8 @@ const checks = [
   ['route checks store exists before deletion', /db\.select\(\)[\s\S]*?from\(stores\)[\s\S]*?if \(!store\)/.test(route)],
   ['route deletes store in a transaction', /db\.transaction[\s\S]*?tx\.delete\(stores\)/.test(route)],
   ['route records deletion audit after deletion', /STORE_DELETED/.test(route)],
-  ['Supabase delete requests ask PostgREST to return deleted rows', /method: 'DELETE',[\\s\\S]*?Prefer: 'return=representation'/.test(supabase)],
-  ['Supabase delete treats an empty returned row set as a failed mirror deletion', /deletedRows\\.length === 0/.test(supabase) && /matched no rows for id/.test(supabase)],
+  ['Supabase delete requests ask PostgREST to return deleted rows', supabase.includes("method: 'DELETE'") && supabase.includes("Prefer: 'return=representation'")],
+  ['Supabase delete treats an empty returned row set as a failed mirror deletion', supabase.includes('deletedRows.length === 0') && supabase.includes('matched no rows for id')],
 ];
 let failed = false;
 for (const [label, ok] of checks) { console.log(`${ok ? 'PASS' : 'FAIL'} ${label}`); if (!ok) failed = true; }
