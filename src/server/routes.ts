@@ -2040,7 +2040,10 @@ export function registerRoutes(app: Express): void {
   }
 
   async function loadProductsSafeForStorefront(storeId: number) {
-    const cols = await getRoutesTableCols('products');
+    const [cols, categoryCols] = await Promise.all([
+      getRoutesTableCols('products'),
+      getRoutesTableCols('categories'),
+    ]);
     if (!cols.has('id') || !cols.has('name')) return [];
     const pickCols = [
       'id',
@@ -2066,6 +2069,19 @@ export function registerRoutes(app: Express): void {
       whereParts.push(`store_id = $${params.length}`);
     }
     if (cols.has('is_active')) whereParts.push(`COALESCE(is_active, TRUE) = TRUE`);
+    if (
+      cols.has('category_id') &&
+      categoryCols.has('id') &&
+      categoryCols.has('store_id') &&
+      categoryCols.has('is_active')
+    ) {
+      whereParts.push(`EXISTS (
+        SELECT 1 FROM public.categories c
+        WHERE c.id = products.category_id
+          AND c.store_id = products.store_id
+          AND COALESCE(c.is_active, TRUE) = TRUE
+      )`);
+    }
     const whereClause = whereParts.length > 0 ? `WHERE ${whereParts.join(' AND ')}` : '';
     const orderClause = cols.has('is_featured') ? 'ORDER BY is_featured DESC, id ASC' : 'ORDER BY id ASC';
     const res = await pool.query(
