@@ -529,7 +529,8 @@ async function processIncomingMessageInternal(
   // Filtering only the category menu is insufficient: free-text matching and stale
   // cart callbacks also consume pricedProducts.
   const rawCats = await loadCategoriesSafeForBot(store.id);
-  const categoriesById = new Map(rawCats.map((category) => [category.id, category]));
+  const categoriesById = new Map<number, SafeBotCategory>();
+  for (const category of rawCats) categoriesById.set(category.id, category);
   const hasActiveAncestorChain = (category: SafeBotCategory): boolean => {
     const visited = new Set<number>();
     let current: SafeBotCategory | undefined = category;
