@@ -173,7 +173,7 @@ export const SetPasswordPage: React.FC<SetPasswordPageProps> = ({ onNavigate }) 
               <span>كلمة سر النمط لا تُحفظ كنص مكشوف</span>
             </p>
             <p className="text-[#111111]/75">
-              يتم تشفير النمط مباشرة على الخادم لحسابات الأدمن الرئيسي المعتمدة فقط.
+              تُشتق قيمة تحقق للنمط باستخدام scrypt على الخادم، ولا يُحفظ النمط كنص مكشوف.
             </p>
           </div>
 
@@ -293,7 +293,7 @@ export const SetPasswordPage: React.FC<SetPasswordPageProps> = ({ onNavigate }) 
             disabled={busy}
             className="w-full py-3.5 rounded-2xl bg-[#25D366] hover:bg-[#128C7E] hover:text-white text-[#111111] font-display font-extrabold text-sm transition"
           >
-            {busy ? 'جاري التشفير والحفظ...' : 'حفظ كلمة سر النمط 🔐'}
+            {busy ? 'جارٍ إنشاء قيمة التحقق والحفظ...' : 'حفظ كلمة سر النمط 🔐'}
           </button>
         </form>
       </main>
