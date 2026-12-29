@@ -6,6 +6,7 @@ const route = source.slice(start, end);
 const checks = [
   ['reject invalid store/order identifiers', /Number\.isSafeInteger\(storeId\).*storeId <= 0.*Number\.isSafeInteger\(orderId\).*orderId <= 0/s.test(route)],
   ['scope payment update to order and store', /WHERE id = \$1 AND store_id = \$2/.test(route)],
+  ['allow confirmation only for wallet orders', /payment_method = 'wallet'/.test(route)],
   ['do not confirm rejected orders', /status <> 'rejected'/.test(route)],
   ['make repeated confirmation idempotent', /payment_status IS DISTINCT FROM 'paid'/.test(route)],
   ['audit only when an update actually occurred', /if \(updated\) \{[\s\S]*ORDER_PAYMENT_CONFIRMED/.test(route)],

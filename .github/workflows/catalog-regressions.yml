@@ -32,6 +32,8 @@ jobs:
         run: npm run test:catalog-deletion
       - name: Order transaction regression checks
         run: npm run test:orders
+      - name: Payment confirmation guard checks
+        run: npm run test:payment-confirm
       - name: Store review submission safety checks
         run: npm run test:review-safety
       - name: Product rating transaction checks
