@@ -4614,6 +4614,7 @@ export function registerRoutes(app: Express): void {
           return;
         }
         let stats: { sectionsAdded: number; groupsAdded: number; itemsAdded: number };
+        let retiredProducts: Array<typeof products.$inferSelect> = [];
         if (b.mode === 'replace') {
           if (!access.isOwner && !access.isSuperAdmin) {
             res.status(403).json({ error: 'استبدال كتالوج المتجر متاح للمالك فقط' });
@@ -4621,15 +4622,18 @@ export function registerRoutes(app: Express): void {
           }
           // Retire the previous catalog instead of deleting it. Product ratings,
           // favorites, variants and order history must remain linked to their original rows.
-          stats = await db.transaction(async (tx) => {
-            await tx.update(products)
+          const replacement = await db.transaction(async (tx) => {
+            retiredProducts = await tx.update(products)
               .set({ isActive: false })
-              .where(eq(products.storeId, storeId));
+              .where(eq(products.storeId, storeId))
+              .returning();
             await tx.update(categories)
               .set({ isActive: false })
               .where(eq(categories.storeId, storeId));
-            return applySectorTemplate3Level(storeId, sectorKey, tx);
+            const applied = await applySectorTemplate3Level(storeId, sectorKey, tx);
+            return applied;
           });
+          stats = replacement;
         } else {
           stats = await applySectorTemplate3Level(storeId, sectorKey);
         }
@@ -4642,6 +4646,21 @@ export function registerRoutes(app: Express): void {
           db.select().from(products).where(and(eq(products.storeId, storeId), eq(products.isActive, true))),
         ]);
         await Promise.all([
+          ...retiredProducts.map((product) => syncProductToSupabase({
+            id: product.id,
+            storeId: product.storeId,
+            categoryId: product.categoryId,
+            name: product.name,
+            description: product.description,
+            price: product.price,
+            oldPrice: product.oldPrice,
+            imageUrl: product.imageUrl,
+            isActive: false,
+            isFeatured: product.isFeatured,
+            createdAt: product.createdAt,
+          }).catch((error) => {
+            console.error('Archived product mirror sync failed:', product.id, error);
+          })),
           ...activeCategories.map((category) => syncCategoryToSupabase({
             id: category.id,
             storeId: category.storeId,
