@@ -12,7 +12,7 @@ const checks = [
   ['bot warns customers when unavailable cart items are removed', bot.includes('أزلنا ${removedCartItems} صنفاً من سلتك') && bot.includes('${cartRefreshNotice}')],
   ['bot hides products whose category or any ancestor is inactive or missing', bot.includes("'parent_id'") && bot.includes('hasActiveAncestorChain') && bot.includes('const visibleCategories = rawCats.filter(hasActiveAncestorChain)') && bot.includes('.filter((product) => activeCategoryIds.has(product.categoryId))')],
   ['order transaction independently rejects inactive products', /if \(!prod \|\| !prod\.isActive\)/.test(orders)],
-  ['order transaction rejects inactive categories through the full ancestor chain and rejects inactive variants', /WITH RECURSIVE category_ancestors AS[\s\S]*?categoryChain\.some\(\(category\) => !category\.is_active\)/.test(orders) && orders.includes('eq(productVariants.isActive, true)') && orders.includes('if (!vRow)')],
+  ['order transaction rejects inactive, cyclic, or orphaned category ancestry and rejects inactive variants', /WITH RECURSIVE category_ancestors AS[\s\S]*?SELECT id, parent_id, is_active FROM category_ancestors[\s\S]*?hasMissingAncestor[\s\S]*?hasRootCategory[\s\S]*?categoryChain\.some\(\(category\) => category\.is_active === false\)/.test(orders) && orders.includes('eq(productVariants.isActive, true)') && orders.includes('if (!vRow)')],
   ['order transaction calculates purchase price from current database rows', orders.includes('const priceNum = chosenVariant ? Number(chosenVariant.price || 0) : Number(prod.price || 0)')],
 ];
 
