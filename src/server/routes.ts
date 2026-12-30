@@ -4172,18 +4172,37 @@ export function registerRoutes(app: Express): void {
         const sets = [`payment_status = 'paid'`];
         if (oCols.has('updated_at')) sets.push(`updated_at = NOW()`);
         const pick = ['id', 'order_number', 'store_id', 'payment_status'].filter((c) => oCols.has(c));
-        const updRes = await pool.query<Record<string, unknown>>(
-          `UPDATE public.orders SET ${sets.join(', ')} WHERE id = $1 AND store_id = $2 AND payment_method = 'wallet' AND status <> 'rejected' AND payment_status IS DISTINCT FROM 'paid' RETURNING ${pick.join(', ')}`,
-          [orderId, storeId],
-        );
-        const updated = updRes.rows?.[0]
-          ? {
-              id: Number(updRes.rows[0].id),
-              orderNumber: String(updRes.rows[0].order_number || `#${orderId}`),
-              storeId: Number(updRes.rows[0].store_id || storeId),
-              paymentStatus: String(updRes.rows[0].payment_status || 'paid'),
-            }
-          : null;
+        // Serialize payment confirmation with order-status transitions and all
+        // other order mutations using the same per-order transaction lock.
+        const client = await pool.connect();
+        let updated: {
+          id: number;
+          orderNumber: string;
+          storeId: number;
+          paymentStatus: string;
+        } | null = null;
+        try {
+          await client.query('BEGIN');
+          await client.query('SELECT pg_advisory_xact_lock(741852966, $1)', [orderId]);
+          const updRes = await client.query<Record<string, unknown>>(
+            `UPDATE public.orders SET ${sets.join(', ')} WHERE id = $1 AND store_id = $2 AND payment_method = 'wallet' AND status <> 'rejected' AND payment_status IS DISTINCT FROM 'paid' RETURNING ${pick.join(', ')}`,
+            [orderId, storeId],
+          );
+          updated = updRes.rows?.[0]
+            ? {
+                id: Number(updRes.rows[0].id),
+                orderNumber: String(updRes.rows[0].order_number || `#${orderId}`),
+                storeId: Number(updRes.rows[0].store_id || storeId),
+                paymentStatus: String(updRes.rows[0].payment_status || 'paid'),
+              }
+            : null;
+          await client.query('COMMIT');
+        } catch (transactionError) {
+          await client.query('ROLLBACK').catch(() => {});
+          throw transactionError;
+        } finally {
+          client.release();
+        }
 
         if (!updated) {
           res.status(409).json({ error: 'لم يتم تأكيد الحوالة: الطلب غير موجود أو غير مؤهل للتأكيد أو سبق تأكيده.' });
