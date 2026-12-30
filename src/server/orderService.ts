@@ -109,6 +109,8 @@ export async function createOrderTransaction(input: CreateOrderInput) {
     created = await db.transaction(async (tx) => {
     // Serialize order-number allocation across all app instances.
     await tx.execute(sql`SELECT pg_advisory_xact_lock(741852962)`);
+    // Serialize order creation against catalog changes for this store.
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(741852963, ${input.storeId})`);
     // Recheck idempotency after acquiring the cross-instance lock. The earlier
     // preflight read is only an optimization; it cannot prevent simultaneous retries.
     if (hasClientRequestIdColumn && cleanClientReqId) {

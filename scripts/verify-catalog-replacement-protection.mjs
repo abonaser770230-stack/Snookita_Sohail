@@ -30,7 +30,7 @@ assert.match(categoryDeleteRoute, /inArray\(products\.categoryId, ids\)/, 'categ
 assert.match(seed, /executor: Pick<typeof db, 'select' \| 'insert'> = db/, 'template helper accepts transaction executor');
 assert.match(seed, /const existingCats = await executor[\s\S]*?const existingProds = await executor/, 'template reads run through transaction executor');
 assert.match(seed, /const \[insertedL2\] = await executor[\s\S]*?\.insert\(categories\)/, 'level-two category inserts use the same transaction executor');
-assert.match(route, /applySectorTemplate3Level\(storeId, sectorKey\)/, 'template is applied after retiring the previous catalog');
+assert.match(route, /applySectorTemplate3Level\(storeId, sectorKey, tx\)/, 'template append and replace use the locked transaction executor');
 assert.doesNotMatch(seed, /db\.delete\(products\).*storeId/s, 'template helper does not perform unscoped deletes');
 assert.match(audit, /^-- READ-ONLY/m, 'audit SQL remains read-only');
 assert.match(audit, /product_category_cross_store/, 'audit checks product/category tenant consistency');
@@ -60,4 +60,41 @@ assert.notEqual(categoryUpdateStart, -1, 'merchant category update route exists'
 assert.ok(routes.indexOf('isCategoryAncestorChainActive(storeId, pid)', categoryUpdateStart) > categoryUpdateStart, 'category moves cannot target retired or invalid parents');
 assert.match(route, /activeCategories\.map\(\(category\) => syncCategoryToSupabase/, 'template categories are mirrored to Supabase');
 assert.match(route, /activeProducts\.map\(\(product\) => syncProductToSupabase/, 'template products are mirrored to Supabase');
-console.log('Catalog replacement checks: 35/35 passed');
+
+const sharedStoreLock = 'pg_advisory_xact_lock(741852963, ${storeId})';
+const productCreateEnd = routes.indexOf("app.patch(\n    '/api/merchant/store/:storeId/products/:productId'", createProductStart);
+const productCreateRoute = routes.slice(createProductStart, productCreateEnd);
+const productDeleteStart = routes.indexOf("app.delete(\n    '/api/merchant/store/:storeId/products/:productId'");
+const productDeleteEnd = routes.indexOf('\n  );', productDeleteStart);
+const productDeleteRoute = routes.slice(productDeleteStart, productDeleteEnd + 5);
+assert.ok(categoryCreateStart >= 0 && routes.slice(categoryCreateStart, categoryUpdateStart).includes(sharedStoreLock), 'category creation uses shared store lock');
+assert.ok(routes.slice(categoryCreateStart, categoryUpdateStart).includes('tx.insert(categoryAttributes)'), 'category attributes are created inside the locked category transaction');
+assert.ok(categoryUpdateStart >= 0 && routes.slice(categoryUpdateStart, categoryDeleteStart).includes(sharedStoreLock), 'category updates and deactivation use shared store lock');
+assert.ok(routes.slice(categoryUpdateStart, categoryDeleteStart).includes('tx.delete(categoryAttributes)'), 'category attribute changes stay inside the locked category transaction');
+assert.ok(routes.slice(categoryUpdateStart, categoryDeleteStart).includes('lockedCategory') && routes.slice(categoryUpdateStart, categoryDeleteStart).includes(".for('update')"), 'category update rereads and locks current hierarchy row after acquiring store lock');
+assert.ok(categoryDeleteRoute.includes(sharedStoreLock), 'category deletion/deactivation uses shared store lock');
+assert.ok(route.includes(sharedStoreLock), 'template append and replace use shared store lock');
+assert.ok(productCreateRoute.includes(sharedStoreLock), 'product creation revalidates category ancestry under shared store lock');
+assert.ok(productCreateRoute.includes('WITH RECURSIVE category_ancestors AS'), 'product creation rechecks category ancestry inside the locked transaction');
+assert.ok(updateProductStart >= 0 && routes.slice(updateProductStart, productDeleteStart).includes(sharedStoreLock), 'product updates and reactivation use shared store lock');
+assert.ok(routes.slice(updateProductStart, productDeleteStart).includes('lockedProduct') && routes.slice(updateProductStart, productDeleteStart).includes(".for('update')"), 'product update rereads and locks the current product row after acquiring store lock');
+assert.ok(productDeleteRoute.includes(sharedStoreLock), 'product archival uses shared store lock');
+const variantPutStart = routes.indexOf("app.put(\n    '/api/merchant/store/:storeId/products/:productId/variants'");
+const variantPutEnd = routes.indexOf("app.delete(", variantPutStart);
+const variantPutRoute = routes.slice(variantPutStart, variantPutEnd);
+assert.ok(variantPutStart >= 0 && variantPutRoute.includes(sharedStoreLock), 'variant replacement uses shared store lock');
+assert.ok(variantPutRoute.includes('currentVars') && variantPutRoute.includes(".for('update')"), 'variant replacement locks and rechecks current variants');
+assert.ok(variantPutRoute.includes('currentCategoryAttrs') && variantPutRoute.includes('currentAllowedAttributeIds'), 'variant replacement rechecks category attribute assignments under store lock');
+
+const provisionStart = seed.indexOf('export async function provisionStoreByType');
+const provisionEnd = seed.indexOf('export async function generateNextOrderNumber', provisionStart);
+const provisionBody = seed.slice(provisionStart, provisionEnd);
+assert.ok(provisionBody.includes(sharedStoreLock), 'store provisioning uses shared store lock');
+assert.match(provisionBody, /await tx\s*\.insert\(categories\)/, 'store provisioning writes categories through its transaction');
+assert.match(provisionBody, /await tx\s*\.insert\(products\)/, 'store provisioning writes products through its transaction');
+const demoSeedStart = seed.indexOf('export async function ensureDemoTrackBurgerStore');
+const demoSeedEnd = seed.indexOf('export async function ', demoSeedStart + 1);
+const demoSeedBody = seed.slice(demoSeedStart, demoSeedEnd > demoSeedStart ? demoSeedEnd : undefined);
+assert.ok(demoSeedBody.includes('pg_advisory_xact_lock(741852963, ${store.id})') && /await tx\s*\.insert\(products\)/.test(demoSeedBody), 'demo store catalog seed uses shared store transaction lock');
+
+console.log('Catalog replacement and serialization checks passed');

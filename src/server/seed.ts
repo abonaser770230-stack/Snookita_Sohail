@@ -246,7 +246,11 @@ export async function applySectorTemplate3Level(
 }
 
 export async function provisionStoreByType(storeId: number, storeType: string): Promise<void> {
-  const existingCats = await db
+  await db.transaction(async (tx) => {
+    // Store provisioning must not race catalog mutations or order creation.
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(741852963, ${storeId})`);
+
+  const existingCats = await tx
     .select()
     .from(categories)
     .where(eq(categories.storeId, storeId))
@@ -255,7 +259,7 @@ export async function provisionStoreByType(storeId: number, storeType: string): 
   if (existingCats.length > 0) return;
 
   // Prefer live Super Admin global_sectors override (covers customized builtins & custom sectors)
-  const [overrideSector] = await db
+  const [overrideSector] = await tx
     .select()
     .from(globalSectors)
     .where(eq(globalSectors.key, storeType))
@@ -275,7 +279,7 @@ export async function provisionStoreByType(storeId: number, storeType: string): 
       sortIdx += 1;
       const catEmoji = String(cat.emoji || overrideSector.emoji || '📦').trim() || '📦';
       const catImg = String(cat.imageUrl || overrideSector.imageUrl || '').trim();
-      const [insertedCat] = await db
+      const [insertedCat] = await tx
         .insert(categories)
         .values({
           storeId,
@@ -336,14 +340,14 @@ export async function provisionStoreByType(storeId: number, storeType: string): 
         .filter((x): x is NonNullable<typeof x> => Boolean(x));
 
       if (itemRows.length > 0) {
-        await db.insert(products).values(itemRows);
+        await tx.insert(products).values(itemRows);
       }
     }
   } else {
     const builtinCats = getCategoriesForStoreType(storeType);
     if (builtinCats.length > 0) {
       const typeTemplates = getTemplatesForStoreType(storeType);
-      const dbTemplates = await db
+      const dbTemplates = await tx
         .select()
         .from(productTemplates)
         .where(eq(productTemplates.storeType, storeType));
@@ -355,7 +359,7 @@ export async function provisionStoreByType(storeId: number, storeType: string): 
 
       for (let idx = 0; idx < builtinCats.length; idx++) {
         const catPalette = builtinCats[idx];
-        const [insertedCat] = await db
+        const [insertedCat] = await tx
           .insert(categories)
           .values({
             storeId,
@@ -373,7 +377,7 @@ export async function provisionStoreByType(storeId: number, storeType: string): 
 
         const matchedItems = typeTemplates.filter((t) => t.categoryKey === catPalette.key);
         if (matchedItems.length > 0) {
-          await db.insert(products).values(
+          await tx.insert(products).values(
             matchedItems.map((t) => ({
               storeId,
               categoryId: insertedCat.id,
@@ -396,7 +400,7 @@ export async function provisionStoreByType(storeId: number, storeType: string): 
   }
 
   // Initialize isolated bot channels for this store
-  await db.insert(botChannels).values([
+  await tx.insert(botChannels).values([
     {
       storeId,
       channel: 'whatsapp',
@@ -425,7 +429,7 @@ export async function provisionStoreByType(storeId: number, storeType: string): 
 
   // Initialize isolated bot flow texts for this store
   const flowEntries = Object.entries(DEFAULT_BOT_SETTINGS);
-  await db.insert(botFlows).values(
+  await tx.insert(botFlows).values(
     flowEntries.map(([step, messageTemplateAr]) => ({
       storeId,
       step,
@@ -433,8 +437,9 @@ export async function provisionStoreByType(storeId: number, storeType: string): 
       buttonsJson: [],
     })),
   );
-}
 
+  });
+}
 export async function generateNextOrderNumber(): Promise<string> {
   const res = await db.execute(sql`SELECT COALESCE(MAX(id), 0) + 1001 AS next_num FROM orders`);
   const nextNum = Number((res.rows[0] as { next_num?: string | number })?.next_num || 1001);
@@ -530,18 +535,14 @@ export async function ensureDemoTrackBurgerStore(): Promise<typeof stores.$infer
         .onConflictDoNothing();
     }
 
-    // Ensure category "برجر" exists
-    const existingCats = await db
-      .select()
-      .from(categories)
-      .where(and(eq(categories.storeId, store.id), eq(categories.name, 'برجر')))
-      .limit(1);
-
-    let burgerCat = existingCats[0] || null;
-    if (!burgerCat) {
-      const [insertedCat] = await db
-        .insert(categories)
-        .values({
+    // Ensure demo catalog rows under the same lock used by order creation.
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(741852963, ${store.id})`);
+      const existingCats = await tx.select().from(categories)
+        .where(and(eq(categories.storeId, store.id), eq(categories.name, 'برجر'))).limit(1);
+      let burgerCat = existingCats[0] || null;
+      if (!burgerCat) {
+        const [insertedCat] = await tx.insert(categories).values({
           storeId: store.id,
           parentId: null,
           level: 1,
@@ -552,56 +553,49 @@ export async function ensureDemoTrackBurgerStore(): Promise<typeof stores.$infer
           imageUrl: restaurantCover,
           sortOrder: 1,
           isActive: true,
-        })
-        .returning();
-      burgerCat = insertedCat;
-    }
+        }).returning();
+        burgerCat = insertedCat;
+      }
 
-    // Ensure products "تراك برجر" (2000) and "شاورما" (850) exist
-    const existingProds = await db
-      .select()
-      .from(products)
-      .where(eq(products.storeId, store.id))
-      .orderBy(desc(products.id));
-
-    const hasTrackBurger = existingProds.some((p) => p.name.trim() === 'تراك برجر');
-    const hasShawarma = existingProds.some((p) => p.name.trim() === 'شاورما');
-
-    if (!hasTrackBurger) {
-      await db.insert(products).values({
-        storeId: store.id,
-        categoryId: burgerCat.id,
-        templateId: null,
-        name: 'تراك برجر',
-        emoji: '🍔',
-        description: 'برجر تراك المميز طازج وساخن',
-        price: '2000',
-        oldPrice: null,
-        costPrice: '0',
-        imageUrl: restaurantCover,
-        thumbUrl: restaurantCover,
-        isFeatured: true,
-        isActive: true,
-      });
-    }
-
-    if (!hasShawarma) {
-      await db.insert(products).values({
-        storeId: store.id,
-        categoryId: burgerCat.id,
-        templateId: null,
-        name: 'شاورما',
-        emoji: '🌯',
-        description: 'شاورما طازجة بتتبيلة خاصة',
-        price: '850',
-        oldPrice: null,
-        costPrice: '0',
-        imageUrl: restaurantCover,
-        thumbUrl: restaurantCover,
-        isFeatured: false,
-        isActive: true,
-      });
-    }
+      const existingProds = await tx.select().from(products)
+        .where(eq(products.storeId, store.id)).orderBy(desc(products.id));
+      const hasTrackBurger = existingProds.some((p) => p.name.trim() === 'تراك برجر');
+      const hasShawarma = existingProds.some((p) => p.name.trim() === 'شاورما');
+      if (!hasTrackBurger) {
+        await tx.insert(products).values({
+          storeId: store.id,
+          categoryId: burgerCat.id,
+          templateId: null,
+          name: 'تراك برجر',
+          emoji: '🍔',
+          description: 'برجر تراك المميز طازج وساخن',
+          price: '2000',
+          oldPrice: null,
+          costPrice: '0',
+          imageUrl: restaurantCover,
+          thumbUrl: restaurantCover,
+          isFeatured: true,
+          isActive: true,
+        });
+      }
+      if (!hasShawarma) {
+        await tx.insert(products).values({
+          storeId: store.id,
+          categoryId: burgerCat.id,
+          templateId: null,
+          name: 'شاورما',
+          emoji: '🌯',
+          description: 'شاورما طازجة بتتبيلة خاصة',
+          price: '850',
+          oldPrice: null,
+          costPrice: '0',
+          imageUrl: restaurantCover,
+          thumbUrl: restaurantCover,
+          isFeatured: false,
+          isActive: true,
+        });
+      }
+    });
 
     // Ensure bot channels & flows exist for WhatsApp ordering/bot
     await db

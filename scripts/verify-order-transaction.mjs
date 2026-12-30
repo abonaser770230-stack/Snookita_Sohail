@@ -10,6 +10,7 @@ const txEnd = source.indexOf('});\n  } catch (error)', txStart);
 const txBody = source.slice(txStart, txEnd > txStart ? txEnd : undefined);
 const checks = [
   ['transaction acquires advisory lock', lock >= 0 && lock < allocation],
+  ['order creation acquires the same per-store catalog lock used by catalog mutations', /pg_advisory_xact_lock\(741852963, \$\{input\.storeId\}\)/.test(txBody) && source.indexOf('pg_advisory_xact_lock(741852963, ${input.storeId})') > lock],
   ['order number allocation is present inside transaction', allocation >= txStart && allocation < txEnd],
   ['order number allocation uses tx.execute', /const numberResult = await tx\.execute\(sql`SELECT COALESCE\(MAX\(id\), 0\) \+ 1001 AS next_num FROM orders`\)/.test(txBody)],
   ['idempotency is rechecked inside the locked transaction', /if \(hasClientRequestIdColumn && cleanClientReqId\)[\s\S]*?tx\s*\.select\(\)[\s\S]*?eq\(orders\.clientRequestId, cleanClientReqId\)/.test(txBody)],
