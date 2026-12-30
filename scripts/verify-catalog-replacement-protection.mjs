@@ -30,7 +30,7 @@ assert.match(categoryDeleteRoute, /inArray\(products\.categoryId, ids\)/, 'categ
 assert.match(seed, /executor: Pick<typeof db, 'select' \| 'insert'> = db/, 'template helper accepts transaction executor');
 assert.match(seed, /const existingCats = await executor[\s\S]*?const existingProds = await executor/, 'template reads run through transaction executor');
 assert.match(seed, /const \[insertedL2\] = await executor[\s\S]*?\.insert\(categories\)/, 'level-two category inserts use the same transaction executor');
-assert.match(route, /applySectorTemplate3Level\(storeId, sectorKey\)/, 'template is applied after retiring the previous catalog');
+assert.match(route, /applySectorTemplate3Level\(storeId, sectorKey, tx\)/, 'template append and replace use the locked transaction executor');
 assert.doesNotMatch(seed, /db\.delete\(products\).*storeId/s, 'template helper does not perform unscoped deletes');
 assert.match(audit, /^-- READ-ONLY/m, 'audit SQL remains read-only');
 assert.match(audit, /product_category_cross_store/, 'audit checks product/category tenant consistency');
