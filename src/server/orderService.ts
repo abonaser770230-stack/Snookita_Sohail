@@ -502,32 +502,31 @@ export async function createOrderTransaction(input: CreateOrderInput) {
         .select()
         .from(orderItems)
         .where(eq(orderItems.orderId, created.order.id));
-    const syncResult = await syncOrderToSupabase(
-      {
-        id: created.order.id,
-        storeId: created.order.storeId,
-        customerName: created.order.customerName,
-        customerPhone: created.order.customerPhone,
-        customerAddress: created.order.customerAddress,
-        items: created.order.items,
-        deliveryFee: created.order.deliveryFee,
-        total: created.order.total,
-        status: created.order.status,
-        paymentMethod: created.order.paymentMethod,
-        createdAt: created.order.createdAt,
-      },
-      savedItems.map((it) => ({
-        id: it.id,
-        productId: it.productId,
-        productName: it.productName,
-        quantity: it.quantity,
-        price: it.priceAtPurchase,
-      })),
-    );
-    if (!syncResult.ok) console.warn('Order committed in PostgreSQL but Supabase sync failed:', syncResult.error);
-  } catch (syncError) {
-    console.warn('Order committed in PostgreSQL but Supabase sync threw:', syncError);
-      // non-blocking Supabase sync warning already logged
+      const syncResult = await syncOrderToSupabase(
+        {
+          id: created.order.id,
+          storeId: created.order.storeId,
+          customerName: created.order.customerName,
+          customerPhone: created.order.customerPhone,
+          customerAddress: created.order.customerAddress,
+          items: created.order.items,
+          deliveryFee: created.order.deliveryFee,
+          total: created.order.total,
+          status: created.order.status,
+          paymentMethod: created.order.paymentMethod,
+          createdAt: created.order.createdAt,
+        },
+        savedItems.map((it) => ({
+          id: it.id,
+          productId: it.productId,
+          productName: it.productName,
+          quantity: it.quantity,
+          price: it.priceAtPurchase,
+        })),
+      );
+      if (!syncResult.ok) console.warn('Order committed in PostgreSQL but Supabase sync failed:', syncResult.error);
+    } catch (syncError) {
+      console.warn('Order committed in PostgreSQL but Supabase sync threw:', syncError);
     }
   }
 
@@ -718,29 +717,29 @@ export async function updateOrderStatusTransaction(params: {
   if (process.env['SUPABASE_ORDER_OUTBOX_ENABLED'] !== 'true') {
     try {
       const savedItems = await db.select().from(orderItems).where(eq(orderItems.orderId, updatedOrder.id));
-    const syncResult = await syncOrderToSupabase(
-      {
-        id: updatedOrder.id,
-        storeId: updatedOrder.storeId,
-        customerName: updatedOrder.customerName,
-        customerPhone: updatedOrder.customerPhone,
-        customerAddress: updatedOrder.customerAddress,
-        items: updatedOrder.items,
-        deliveryFee: updatedOrder.deliveryFee,
-        total: updatedOrder.total,
-        status: updatedOrder.status,
-        paymentMethod: updatedOrder.paymentMethod,
-        createdAt: updatedOrder.createdAt,
-      },
-      savedItems.map((item) => ({
-        id: item.id,
-        productId: item.productId,
-        productName: item.productName,
-        quantity: item.quantity,
-        price: item.priceAtPurchase,
-      })),
-    );
-    if (!syncResult.ok) console.warn('Order status committed in PostgreSQL but Supabase sync failed:', syncResult.error);
+      const syncResult = await syncOrderToSupabase(
+        {
+          id: updatedOrder.id,
+          storeId: updatedOrder.storeId,
+          customerName: updatedOrder.customerName,
+          customerPhone: updatedOrder.customerPhone,
+          customerAddress: updatedOrder.customerAddress,
+          items: updatedOrder.items,
+          deliveryFee: updatedOrder.deliveryFee,
+          total: updatedOrder.total,
+          status: updatedOrder.status,
+          paymentMethod: updatedOrder.paymentMethod,
+          createdAt: updatedOrder.createdAt,
+        },
+        savedItems.map((item) => ({
+          id: item.id,
+          productId: item.productId,
+          productName: item.productName,
+          quantity: item.quantity,
+          price: item.priceAtPurchase,
+        })),
+      );
+      if (!syncResult.ok) console.warn('Order status committed in PostgreSQL but Supabase sync failed:', syncResult.error);
     } catch (syncError) {
       console.warn('Order status committed in PostgreSQL but Supabase sync threw:', syncError);
     }
