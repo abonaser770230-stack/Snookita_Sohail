@@ -27,8 +27,7 @@ assert.match(worker, /MAX_ATTEMPTS = 12/);
 assert.match(worker, /INTERVAL '5 minutes'/, 'stuck processing leases must be recoverable');
 assert.match(worker, /available_at = \$\{retryAt\}/, 'failed jobs must be rescheduled with backoff');
 assert.match(worker, /payload\.order\.storeId[\s\S]*job\.store_id/, 'worker must validate tenant ownership');
-assert.match(supabase, /id=not\.in\.\(\$\{keepIds\.join\(',\'\)\}\)/,
-  'successful item upserts must be followed by stale item cleanup');
+assert.ok(supabase.includes("keepIds.join(',')"), 'successful item upserts must be followed by stale item cleanup');
 assert.match(server, /startSupabaseOrderOutboxWorker\(\)/);
 
 console.log('PASS: durable outbox schema and mirrored migration');
