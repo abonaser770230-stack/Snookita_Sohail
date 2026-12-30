@@ -90,11 +90,11 @@ const provisionStart = seed.indexOf('export async function provisionStoreByType'
 const provisionEnd = seed.indexOf('export async function generateNextOrderNumber', provisionStart);
 const provisionBody = seed.slice(provisionStart, provisionEnd);
 assert.ok(provisionBody.includes(sharedStoreLock), 'store provisioning uses shared store lock');
-assert.ok(provisionBody.includes('await tx.insert(categories)'), 'store provisioning writes categories through its transaction');
-assert.ok(provisionBody.includes('await tx.insert(products)'), 'store provisioning writes products through its transaction');
+assert.match(provisionBody, /await tx\s*\.insert\(categories\)/, 'store provisioning writes categories through its transaction');
+assert.match(provisionBody, /await tx\s*\.insert\(products\)/, 'store provisioning writes products through its transaction');
 const demoSeedStart = seed.indexOf('export async function ensureDemoTrackBurgerStore');
 const demoSeedEnd = seed.indexOf('export async function ', demoSeedStart + 1);
 const demoSeedBody = seed.slice(demoSeedStart, demoSeedEnd > demoSeedStart ? demoSeedEnd : undefined);
-assert.ok(demoSeedBody.includes(sharedStoreLock) && demoSeedBody.includes('await tx.insert(products)'), 'demo store catalog seed uses shared store transaction lock');
+assert.ok(demoSeedBody.includes('pg_advisory_xact_lock(741852963, ${store.id})') && /await tx\s*\.insert\(products\)/.test(demoSeedBody), 'demo store catalog seed uses shared store transaction lock');
 
 console.log('Catalog replacement and serialization checks passed');
