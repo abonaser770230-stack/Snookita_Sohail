@@ -48,6 +48,8 @@ jobs:
         run: npm run test:admin-store-toggle
       - name: Supabase schema diagnostic checks
         run: npm run test:supabase-schema-diagnostics
+      - name: Supabase database URL isolation checks
+        run: npm run test:supabase-db-url-isolation
       - name: Store review submission safety checks
         run: npm run test:review-safety
       - name: Product rating transaction checks
