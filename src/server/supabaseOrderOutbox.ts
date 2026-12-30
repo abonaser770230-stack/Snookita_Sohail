@@ -107,35 +107,36 @@ async function processJob(job: ClaimedJob): Promise<void> {
   }, 60_000);
   try {
     if (!job.payload) throw new Error('Outbox payload is missing');
-  if (job.payload.eventType === 'payment_status') {
-    if (
-      Number(job.payload.orderId) !== Number(job.order_id) ||
-      Number(job.payload.storeId) !== Number(job.store_id) ||
-      !['pending', 'paid', 'failed', 'refunded'].includes(String(job.payload.paymentStatus))
-    ) {
-      throw new Error('Outbox payment payload tenant/order boundary validation failed');
+    if (job.payload.eventType === 'payment_status') {
+      if (
+        Number(job.payload.orderId) !== Number(job.order_id) ||
+        Number(job.payload.storeId) !== Number(job.store_id) ||
+        !['pending', 'paid', 'failed', 'refunded'].includes(String(job.payload.paymentStatus))
+      ) {
+        throw new Error('Outbox payment payload tenant/order boundary validation failed');
+      }
+      const result = await syncOrderPaymentStatusToSupabase(
+        job.order_id,
+        job.payload.paymentStatus as 'pending' | 'paid' | 'failed' | 'refunded',
+        job.store_id,
+      );
+      if (!result.ok) throw new Error(result.error || 'Supabase payment status sync failed');
+      return;
     }
-    const result = await syncOrderPaymentStatusToSupabase(
-      job.order_id,
-      job.payload.paymentStatus as 'pending' | 'paid' | 'failed' | 'refunded',
-      job.store_id,
-    );
-    if (!result.ok) throw new Error(result.error || 'Supabase payment status sync failed');
-    return;
-  }
-
-  // Guard the tenant/order relationship before sending any data to the remote mirror.
-  if (
-    !job.payload.order ||
-    Number(job.payload.order.id) !== Number(job.order_id) ||
-    Number(job.payload.order.storeId) !== Number(job.store_id) ||
-    !Array.isArray(job.payload.items)
-  ) {
-    throw new Error('Outbox payload tenant/order boundary validation failed');
-  }
-
-  const result = await syncOrderToSupabase(job.payload.order, job.payload.items);
-  if (!result.ok) throw new Error(result.error || 'Supabase order sync failed');
+  
+    // Guard the tenant/order relationship before sending any data to the remote mirror.
+    if (
+      !job.payload.order ||
+      Number(job.payload.order.id) !== Number(job.order_id) ||
+      Number(job.payload.order.storeId) !== Number(job.store_id) ||
+      !Array.isArray(job.payload.items)
+    ) {
+      throw new Error('Outbox payload tenant/order boundary validation failed');
+    }
+  
+    const result = await syncOrderToSupabase(job.payload.order, job.payload.items);
+    if (!result.ok) throw new Error(result.error || 'Supabase order sync failed');
+  
   } finally {
     clearInterval(heartbeat);
   }
