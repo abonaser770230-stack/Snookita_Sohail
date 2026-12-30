@@ -250,7 +250,7 @@ export async function provisionStoreByType(storeId: number, storeType: string): 
     // Store provisioning must not race catalog mutations or order creation.
     await tx.execute(sql`SELECT pg_advisory_xact_lock(741852963, ${storeId})`);
 
-  const existingCats = await db
+  const existingCats = await tx
     .select()
     .from(categories)
     .where(eq(categories.storeId, storeId))
@@ -259,7 +259,7 @@ export async function provisionStoreByType(storeId: number, storeType: string): 
   if (existingCats.length > 0) return;
 
   // Prefer live Super Admin global_sectors override (covers customized builtins & custom sectors)
-  const [overrideSector] = await db
+  const [overrideSector] = await tx
     .select()
     .from(globalSectors)
     .where(eq(globalSectors.key, storeType))
@@ -279,7 +279,7 @@ export async function provisionStoreByType(storeId: number, storeType: string): 
       sortIdx += 1;
       const catEmoji = String(cat.emoji || overrideSector.emoji || '📦').trim() || '📦';
       const catImg = String(cat.imageUrl || overrideSector.imageUrl || '').trim();
-      const [insertedCat] = await db
+      const [insertedCat] = await tx
         .insert(categories)
         .values({
           storeId,
@@ -347,7 +347,7 @@ export async function provisionStoreByType(storeId: number, storeType: string): 
     const builtinCats = getCategoriesForStoreType(storeType);
     if (builtinCats.length > 0) {
       const typeTemplates = getTemplatesForStoreType(storeType);
-      const dbTemplates = await db
+      const dbTemplates = await tx
         .select()
         .from(productTemplates)
         .where(eq(productTemplates.storeType, storeType));
@@ -359,7 +359,7 @@ export async function provisionStoreByType(storeId: number, storeType: string): 
 
       for (let idx = 0; idx < builtinCats.length; idx++) {
         const catPalette = builtinCats[idx];
-        const [insertedCat] = await db
+        const [insertedCat] = await tx
           .insert(categories)
           .values({
             storeId,
