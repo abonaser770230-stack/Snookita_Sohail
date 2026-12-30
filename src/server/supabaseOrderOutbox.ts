@@ -10,7 +10,19 @@ type OutboxPayload = {
     customerName: string;
     customerPhone: string;
     customerAddress: string;
-    items: unknown[];
+    items: Array<{
+      productId: number;
+      name: string;
+      emoji: string;
+      price: number;
+      costPrice: number;
+      quantity: number;
+      unitName?: string;
+      variantId?: number | null;
+      variantLabel?: string;
+      selectedAttributes?: Record<string, string>;
+      imageUrl?: string | null;
+    }>;
     deliveryFee: string;
     total: string;
     status: string;
@@ -35,7 +47,6 @@ type ClaimedJob = {
 };
 
 const MAX_ATTEMPTS = 12;
-const LEASE_INTERVAL = "5 minutes";
 const WORKER_ID = randomUUID();
 
 let running = false;
