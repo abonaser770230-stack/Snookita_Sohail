@@ -831,6 +831,36 @@ export async function syncOrderToSupabase(
       };
     }
   }
+
+  if (Array.isArray(orderItemsRows)) {
+    const keepIds = orderItemsRows.map((item) => toBigIntId(item.id)).filter((value): value is number => Boolean(value));
+    const staleFilter = keepIds.length > 0 ? `&id=not.in.(${keepIds.join(',')})` : '';
+    try {
+      const cleanup = await fetch(
+        `${getSupabaseUrl()}/rest/v1/order_items?order_id=eq.${id}${staleFilter}`,
+        {
+          method: 'DELETE',
+          headers: buildSupabaseHeaders(getSupabaseServerKey(), { Prefer: 'return=minimal' }),
+        },
+      );
+      if (!cleanup.ok) {
+        const raw = await cleanup.text().catch(() => '');
+        return {
+          ok: false,
+          table: 'order_items',
+          id,
+          error: `Supabase stale order item cleanup HTTP ${cleanup.status}: ${sanitizeSupabaseText(raw)}`,
+        };
+      }
+    } catch (err) {
+      return {
+        ok: false,
+        table: 'order_items',
+        id,
+        error: `Supabase stale order item cleanup network error: ${sanitizeSupabaseText(err instanceof Error ? err.message : String(err))}`,
+      };
+    }
+  }
   return res;
 }
 
