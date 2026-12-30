@@ -35,4 +35,34 @@ UNION ALL
 SELECT 'revenue_order_cross_store', r.id, r.store_id, r.order_id, o.store_id
 FROM public.revenues r JOIN public.orders o ON o.id = r.order_id
 WHERE r.order_id IS NOT NULL AND r.store_id <> o.store_id
+
+UNION ALL
+WITH RECURSIVE category_walk AS (
+  SELECT
+    c.id AS start_id,
+    c.store_id,
+    c.id AS current_id,
+    c.parent_id,
+    ARRAY[c.id]::INTEGER[] AS visited_ids,
+    FALSE AS cycle_found
+  FROM public.categories c
+  UNION ALL
+  SELECT
+    walk.start_id,
+    walk.store_id,
+    parent.id AS current_id,
+    parent.parent_id,
+    walk.visited_ids || parent.id,
+    parent.id = ANY(walk.visited_ids) AS cycle_found
+  FROM category_walk walk
+  INNER JOIN public.categories parent
+    ON parent.id = walk.parent_id
+   AND parent.store_id = walk.store_id
+  WHERE walk.parent_id IS NOT NULL
+    AND NOT walk.cycle_found
+)
+SELECT 'category_parent_cycle', walk.start_id, walk.store_id,
+       walk.current_id, walk.store_id
+FROM category_walk walk
+WHERE walk.cycle_found
 ORDER BY issue, record_id;
