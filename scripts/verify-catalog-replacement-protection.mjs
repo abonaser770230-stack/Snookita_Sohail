@@ -69,10 +69,13 @@ const productDeleteEnd = routes.indexOf('\\n  );', productDeleteStart);
 const productDeleteRoute = routes.slice(productDeleteStart, productDeleteEnd + 5);
 assert.ok(categoryCreateStart >= 0 && routes.slice(categoryCreateStart, categoryUpdateStart).includes(sharedStoreLock), 'category creation uses shared store lock');
 assert.ok(categoryUpdateStart >= 0 && routes.slice(categoryUpdateStart, categoryDeleteStart).includes(sharedStoreLock), 'category updates and deactivation use shared store lock');
+assert.ok(routes.slice(categoryUpdateStart, categoryDeleteStart).includes('lockedCategory') && routes.slice(categoryUpdateStart, categoryDeleteStart).includes(".for('update')"), 'category update rereads and locks current hierarchy row after acquiring store lock');
 assert.ok(categoryDeleteRoute.includes(sharedStoreLock), 'category deletion/deactivation uses shared store lock');
 assert.ok(route.includes(sharedStoreLock), 'template append and replace use shared store lock');
 assert.ok(productCreateRoute.includes(sharedStoreLock), 'product creation revalidates category ancestry under shared store lock');
+assert.ok(productCreateRoute.includes('WITH RECURSIVE category_ancestors AS'), 'product creation rechecks category ancestry inside the locked transaction');
 assert.ok(updateProductStart >= 0 && routes.slice(updateProductStart, productDeleteStart).includes(sharedStoreLock), 'product updates and reactivation use shared store lock');
+assert.ok(routes.slice(updateProductStart, productDeleteStart).includes('lockedProduct') && routes.slice(updateProductStart, productDeleteStart).includes(".for('update')"), 'product update rereads and locks the current product row after acquiring store lock');
 assert.ok(productDeleteRoute.includes(sharedStoreLock), 'product archival uses shared store lock');
 const provisionStart = seed.indexOf('export async function provisionStoreByType');
 const provisionEnd = seed.indexOf('export async function generateNextOrderNumber', provisionStart);
@@ -81,4 +84,4 @@ assert.ok(provisionBody.includes(sharedStoreLock), 'store provisioning uses shar
 assert.ok(provisionBody.includes('await tx.insert(categories)'), 'store provisioning writes categories through its transaction');
 assert.ok(provisionBody.includes('await tx.insert(products)'), 'store provisioning writes products through its transaction');
 
-console.log('Catalog replacement checks: 43/43 passed');
+console.log('Catalog replacement and serialization checks passed');
