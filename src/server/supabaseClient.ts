@@ -867,22 +867,25 @@ export async function syncOrderToSupabase(
 export async function syncOrderPaymentStatusToSupabase(
   orderId: number,
   paymentStatus: 'pending' | 'paid' | 'failed' | 'refunded',
+  storeId?: number,
 ): Promise<SupabaseSyncResult> {
   const id = toBigIntId(orderId);
   if (!id) return { ok: false, table: 'orders', error: 'order id غير صالح' };
+  const tenantId = storeId === undefined ? null : toBigIntId(storeId);
+  if (storeId !== undefined && !tenantId) return { ok: false, table: 'orders', id, error: 'store id غير صالح' };
   const url = getSupabaseUrl();
   const key = getSupabaseServerKey();
   if (!key) return { ok: false, table: 'orders', id, error: 'SUPABASE_SERVICE_ROLE_KEY غير موجود' };
   try {
     // Probe the exact column first because the remote mirror schema may not expose it.
-    const probe = await fetch(`${url}/rest/v1/orders?select=payment_status&id=eq.${id}&limit=0`, {
+    const probe = await fetch(`${url}/rest/v1/orders?select=payment_status&id=eq.${id}${tenantId ? `&store_id=eq.${tenantId}` : ''}&limit=0`, {
       method: 'GET', headers: buildSupabaseHeaders(key),
     });
     if (!probe.ok) {
       const raw = await probe.text().catch(() => '');
       return { ok: false, table: 'orders', id, error: `Supabase payment_status probe HTTP ${probe.status}: ${sanitizeSupabaseText(raw)}` };
     }
-    const response = await fetch(`${url}/rest/v1/orders?id=eq.${id}`, {
+    const response = await fetch(`${url}/rest/v1/orders?id=eq.${id}${tenantId ? `&store_id=eq.${tenantId}` : ''}`, {
       method: 'PATCH',
       headers: buildSupabaseHeaders(key, { Prefer: 'return=representation' }),
       body: JSON.stringify({ payment_status: paymentStatus }),

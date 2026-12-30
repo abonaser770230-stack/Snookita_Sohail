@@ -104,6 +104,7 @@ async function processJob(job: ClaimedJob): Promise<void> {
     const result = await syncOrderPaymentStatusToSupabase(
       job.order_id,
       job.payload.paymentStatus as 'pending' | 'paid' | 'failed' | 'refunded',
+      job.store_id,
     );
     if (!result.ok) throw new Error(result.error || 'Supabase payment status sync failed');
     return;
