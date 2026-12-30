@@ -4886,6 +4886,7 @@ export function registerRoutes(app: Express): void {
         // Archive the selected category and its children. Hard deletion would cascade
         // into products, ratings, favorites and variants, so preserve those records.
         const archived = await db.transaction(async (tx) => {
+          await tx.execute(sql`SELECT pg_advisory_xact_lock(741852963, ${storeId})`);
           const storeCategoryRows = await tx
             .select({ id: categories.id, parentId: categories.parentId })
             .from(categories)
@@ -5579,10 +5580,13 @@ export function registerRoutes(app: Express): void {
 
         // Retire products instead of hard-deleting them: ratings, favorites,
         // variants and historical order references must remain intact.
-        const [archivedProduct] = await db.transaction(async (tx) => tx.update(products)
-          .set({ isActive: false })
-          .where(and(eq(products.id, productId), eq(products.storeId, storeId)))
-          .returning());
+        const [archivedProduct] = await db.transaction(async (tx) => {
+          await tx.execute(sql`SELECT pg_advisory_xact_lock(741852963, ${storeId})`);
+          return tx.update(products)
+            .set({ isActive: false })
+            .where(and(eq(products.id, productId), eq(products.storeId, storeId)))
+            .returning();
+        });
         if (archivedProduct) {
           await syncProductToSupabase({
             id: archivedProduct.id,
