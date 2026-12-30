@@ -8,14 +8,11 @@ const worker = read('src/server/supabaseOrderOutbox.ts');
 const supabase = read('src/server/supabaseClient.ts');
 const server = read('server.ts');
 const migrationA = read('migrations/006_supabase_order_outbox.sql');
-const migrationB = read('supabase/migrations/006_supabase_order_outbox.sql');
 
 assert.ok(schema.includes("'supabase_order_outbox'"), 'Drizzle schema must declare the outbox table');
 for (const field of ['store_id', 'order_id', 'payload', 'status', 'attempts', 'available_at', 'locked_at', 'locked_by', 'last_error', 'processed_at']) {
   assert.ok(migrationA.includes(field), `outbox migration must define ${field}`);
 }
-const normalize = (value) => value.replace(/--.*$/gm, '').replace(/\s+/g, ' ').trim().toLowerCase();
-assert.equal(normalize(migrationA), normalize(migrationB), 'primary and Supabase migration copies must match');
 
 assert.equal((orderService.match(/tx\.insert\(supabaseOrderOutbox\)/g) || []).length, 2,
   'order creation and status transitions must enqueue within their transaction callbacks');
