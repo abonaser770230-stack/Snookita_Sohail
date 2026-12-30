@@ -4715,8 +4715,6 @@ export function registerRoutes(app: Express): void {
           allowedAttributeValues.set(attribute.name, new Set(values.map((value) => value.value)));
         }
         const existingById = new Map(existingVars.map((v) => [v.id, v]));
-        const keptIds = new Set<number>();
-
         const cleanRows: Array<{
           id?: number;
           label: string;
@@ -4809,6 +4807,13 @@ export function registerRoutes(app: Express): void {
             .where(and(eq(productVariants.productId, productId), eq(productVariants.storeId, storeId)))
             .for('update');
           const currentById = new Map(currentVars.map((variant) => [variant.id, variant]));
+          if (currentVars.length !== existingVars.length || currentVars.some((current) => {
+            const previous = existingById.get(current.id);
+            return !previous || current.price !== previous.price || current.isActive !== previous.isActive ||
+              current.label !== previous.label || JSON.stringify(current.attributesJson || {}) !== JSON.stringify(previous.attributesJson || {});
+          })) {
+            throw new Error('تغيرت خيارات الصنف بالتزامن؛ أعد تحميل الصفحة وحاول مجدداً');
+          }
           for (const row of cleanRows) {
             if (row.id) {
               const current = currentById.get(row.id);
