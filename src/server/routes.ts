@@ -4795,6 +4795,14 @@ export function registerRoutes(app: Express): void {
             throw new Error('قسم الصنف أو أحد أقسامه الرئيسية غير متاح');
           }
 
+          const currentCategoryAttrs = await tx.select({ attributeId: categoryAttributes.attributeId })
+            .from(categoryAttributes).where(eq(categoryAttributes.categoryId, lockedProduct.categoryId));
+          const currentAllowedAttributeIds = new Set(currentCategoryAttrs.map((row) => row.attributeId));
+          if (currentAllowedAttributeIds.size !== allowedAttributeIds.size ||
+              Array.from(currentAllowedAttributeIds).some((id) => !allowedAttributeIds.has(id))) {
+            throw new Error('تغيرت خصائص قسم الصنف بالتزامن؛ أعد تحميل الصفحة وحاول مجدداً');
+          }
+
           const currentVars = await tx.select().from(productVariants)
             .where(and(eq(productVariants.productId, productId), eq(productVariants.storeId, storeId)))
             .for('update');
