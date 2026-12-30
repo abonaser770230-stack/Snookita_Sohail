@@ -4172,27 +4172,59 @@ export function registerRoutes(app: Express): void {
         const sets = [`payment_status = 'paid'`];
         if (oCols.has('updated_at')) sets.push(`updated_at = NOW()`);
         const pick = ['id', 'order_number', 'store_id', 'payment_status'].filter((c) => oCols.has(c));
-        const updRes = await pool.query<Record<string, unknown>>(
-          `UPDATE public.orders SET ${sets.join(', ')} WHERE id = $1 AND store_id = $2 AND payment_method = 'wallet' AND status <> 'rejected' AND payment_status IS DISTINCT FROM 'paid' RETURNING ${pick.join(', ')}`,
-          [orderId, storeId],
-        );
-        const updated = updRes.rows?.[0]
-          ? {
-              id: Number(updRes.rows[0].id),
-              orderNumber: String(updRes.rows[0].order_number || `#${orderId}`),
-              storeId: Number(updRes.rows[0].store_id || storeId),
-              paymentStatus: String(updRes.rows[0].payment_status || 'paid'),
-            }
-          : null;
+        // Keep the primary payment update and its mirror event atomic.
+        const client = await pool.connect();
+        let updated: {
+          id: number;
+          orderNumber: string;
+          storeId: number;
+          paymentStatus: string;
+        } | null = null;
+        try {
+          await client.query('BEGIN');
+          await client.query('SELECT pg_advisory_xact_lock(741852966, $1)', [orderId]);
+          const updRes = await client.query<Record<string, unknown>>(
+            `UPDATE public.orders SET ${sets.join(', ')} WHERE id = $1 AND store_id = $2 AND payment_method = 'wallet' AND status <> 'rejected' AND payment_status IS DISTINCT FROM 'paid' RETURNING ${pick.join(', ')}`,
+            [orderId, storeId],
+          );
+          updated = updRes.rows?.[0]
+            ? {
+                id: Number(updRes.rows[0].id),
+                orderNumber: String(updRes.rows[0].order_number || `#${orderId}`),
+                storeId: Number(updRes.rows[0].store_id || storeId),
+                paymentStatus: String(updRes.rows[0].payment_status || 'paid'),
+              }
+            : null;
+          if (updated && process.env['SUPABASE_ORDER_OUTBOX_ENABLED'] === 'true') {
+            await client.query(
+              `INSERT INTO public.supabase_order_outbox (store_id, order_id, payload)
+               VALUES ($1, $2, $3::jsonb)`,
+              [updated.storeId, updated.id, JSON.stringify({
+                eventType: 'payment_status',
+                orderId: updated.id,
+                storeId: updated.storeId,
+                paymentStatus: 'paid',
+              })],
+            );
+          }
+          await client.query('COMMIT');
+        } catch (transactionError) {
+          await client.query('ROLLBACK').catch(() => {});
+          throw transactionError;
+        } finally {
+          client.release();
+        }
 
         if (!updated) {
           res.status(409).json({ error: 'لم يتم تأكيد الحوالة: الطلب غير موجود أو غير مؤهل للتأكيد أو سبق تأكيده.' });
           return;
         }
 
-        const paymentSync = await syncOrderPaymentStatusToSupabase(updated.id, 'paid');
-        if (!paymentSync.ok) {
-          console.warn('Wallet payment confirmed in PostgreSQL but Supabase payment status sync failed:', paymentSync.error);
+        if (process.env['SUPABASE_ORDER_OUTBOX_ENABLED'] !== 'true') {
+          const paymentSync = await syncOrderPaymentStatusToSupabase(updated.id, 'paid');
+          if (!paymentSync.ok) {
+            console.warn('Wallet payment confirmed in PostgreSQL but Supabase payment status sync failed:', paymentSync.error);
+          }
         }
 
         if (updated) {

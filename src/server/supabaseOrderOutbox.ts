@@ -1,10 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
-import { syncOrderToSupabase } from './supabaseClient.ts';
+import { syncOrderPaymentStatusToSupabase, syncOrderToSupabase } from './supabaseClient.ts';
 
 type OutboxPayload = {
-  order: {
+  eventType?: 'order_sync' | 'payment_status';
+  orderId?: number;
+  storeId?: number;
+  paymentStatus?: 'pending' | 'paid' | 'failed' | 'refunded';
+  order?: {
     id: number;
     storeId: number;
     customerName: string;
@@ -29,7 +33,7 @@ type OutboxPayload = {
     paymentMethod: string;
     createdAt: string;
   };
-  items: Array<{
+  items?: Array<{
     id: number;
     productId: number | null;
     productName: string;
@@ -88,9 +92,25 @@ async function claimBatch(): Promise<ClaimedJob[]> {
 }
 
 async function processJob(job: ClaimedJob): Promise<void> {
+  if (!job.payload) throw new Error('Outbox payload is missing');
+  if (job.payload.eventType === 'payment_status') {
+    if (
+      Number(job.payload.orderId) !== Number(job.order_id) ||
+      Number(job.payload.storeId) !== Number(job.store_id) ||
+      !['pending', 'paid', 'failed', 'refunded'].includes(String(job.payload.paymentStatus))
+    ) {
+      throw new Error('Outbox payment payload tenant/order boundary validation failed');
+    }
+    const result = await syncOrderPaymentStatusToSupabase(
+      job.order_id,
+      job.payload.paymentStatus as 'pending' | 'paid' | 'failed' | 'refunded',
+    );
+    if (!result.ok) throw new Error(result.error || 'Supabase payment status sync failed');
+    return;
+  }
+
   // Guard the tenant/order relationship before sending any data to the remote mirror.
   if (
-    !job.payload ||
     !job.payload.order ||
     Number(job.payload.order.id) !== Number(job.order_id) ||
     Number(job.payload.order.storeId) !== Number(job.store_id) ||
