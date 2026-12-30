@@ -4406,6 +4406,13 @@ export function registerRoutes(app: Express): void {
 
         const { updated, archivedCategories, archivedProducts } = await db.transaction(async (tx) => {
           await tx.execute(sql`SELECT pg_advisory_xact_lock(741852963, ${storeId})`);
+          const [lockedCategory] = await tx.select().from(categories)
+            .where(and(eq(categories.id, categoryId), eq(categories.storeId, storeId)))
+            .for('update').limit(1);
+          if (!lockedCategory) throw new Error('القسم غير موجود حالياً؛ أعد تحميل الصفحة');
+          if (lockedCategory.parentId !== existing.parentId || lockedCategory.level !== existing.level) {
+            throw new Error('تغير هيكل القسم بالتزامن؛ أعد تحميل الصفحة وحاول مجدداً');
+          }
           let categoryIds = [categoryId];
           let archivedProducts: Array<typeof products.$inferSelect> = [];
           let archivedCategories: Array<typeof categories.$inferSelect> = [];
@@ -4429,7 +4436,7 @@ export function registerRoutes(app: Express): void {
             }
           }
           if (b.isActive === true) {
-            const targetParentId = nextParentId !== undefined ? nextParentId : existing.parentId;
+            const targetParentId = nextParentId !== undefined ? nextParentId : lockedCategory.parentId;
             if (targetParentId !== null) {
               const parentChainResult = await tx.execute(sql`
                 WITH RECURSIVE category_ancestors AS (
@@ -5437,7 +5444,11 @@ export function registerRoutes(app: Express): void {
 
         const updated = await db.transaction(async (tx) => {
           await tx.execute(sql`SELECT pg_advisory_xact_lock(741852963, ${storeId})`);
-          const targetCategoryId = nextCategoryId ?? existing.categoryId;
+          const [lockedProduct] = await tx.select().from(products)
+            .where(and(eq(products.id, productId), eq(products.storeId, storeId)))
+            .for('update').limit(1);
+          if (!lockedProduct) return undefined;
+          const targetCategoryId = nextCategoryId ?? lockedProduct.categoryId;
           if (nextCategoryId !== undefined || b.isActive === true) {
             const chainResult = await tx.execute(sql`
               WITH RECURSIVE category_ancestors AS (
