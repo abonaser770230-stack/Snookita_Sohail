@@ -4776,83 +4776,107 @@ export function registerRoutes(app: Express): void {
           });
         }
 
-        const savedVariants: Array<{
-          id: number;
-          label: string;
-          attributes: Record<string, string>;
-          price: number;
-          isActive: boolean;
-        }> = [];
+        const savedVariants = await db.transaction(async (tx) => {
+          await tx.execute(sql`SELECT pg_advisory_xact_lock(741852963, ${storeId})`);
+          const [lockedProduct] = await tx.select().from(products)
+            .where(and(eq(products.id, productId), eq(products.storeId, storeId)))
+            .for('update').limit(1);
+          if (!lockedProduct || !lockedProduct.isActive) {
+            throw new Error('الصنف لم يعد متاحاً؛ أعد تحميل الصفحة');
+          }
+          if (lockedProduct.categoryId !== prod.categoryId || lockedProduct.price !== prod.price) {
+            throw new Error('تغيرت بيانات الصنف بالتزامن؛ أعد تحميل الصفحة وحاول مجدداً');
+          }
+          const chainResult = await tx.execute(sql`
+            WITH RECURSIVE category_ancestors AS (
+              SELECT id, parent_id, store_id, is_active FROM categories
+              WHERE id = ${lockedProduct.categoryId} AND store_id = ${storeId}
+              UNION
+              SELECT parent.id, parent.parent_id, parent.store_id, parent.is_active
+              FROM categories parent INNER JOIN category_ancestors child
+                ON parent.id = child.parent_id AND parent.store_id = child.store_id
+            )
+            SELECT id, parent_id, is_active FROM category_ancestors
+          `);
+          const chain = chainResult.rows as Array<{ id: number | string; parent_id: number | string | null; is_active: boolean | null }>;
+          const chainIds = new Set(chain.map((row) => Number(row.id)));
+          if (chain.length === 0 || !chain.some((row) => row.parent_id === null) ||
+              chain.some((row) => row.is_active === false || (row.parent_id !== null && !chainIds.has(Number(row.parent_id))))) {
+            throw new Error('قسم الصنف أو أحد أقسامه الرئيسية غير متاح');
+          }
 
-        for (const row of cleanRows) {
-          if (row.id) {
-            keptIds.add(row.id);
-            const [upd] = await db
-              .update(productVariants)
-              .set({
-                label: row.label,
-                attributesJson: row.attributesJson,
-                price: String(row.price),
-                isActive: true,
-              })
-              .where(and(eq(productVariants.id, row.id), eq(productVariants.storeId, storeId)))
-              .returning();
-            if (upd) {
-              savedVariants.push({
+          const currentVars = await tx.select().from(productVariants)
+            .where(and(eq(productVariants.productId, productId), eq(productVariants.storeId, storeId)))
+            .for('update');
+          const currentById = new Map(currentVars.map((variant) => [variant.id, variant]));
+          for (const row of cleanRows) {
+            if (row.id) {
+              const current = currentById.get(row.id);
+              const previous = existingById.get(row.id);
+              if (!current || !previous || current.price !== previous.price || current.isActive !== previous.isActive) {
+                throw new Error('تغيرت خيارات الصنف بالتزامن؛ أعد تحميل الصفحة وحاول مجدداً');
+              }
+            }
+          }
+
+          const transactionKeptIds = new Set<number>();
+          const transactionSavedVariants: Array<{
+            id: number;
+            label: string;
+            attributes: Record<string, string>;
+            price: number;
+            isActive: boolean;
+          }> = [];
+          for (const row of cleanRows) {
+            if (row.id) {
+              transactionKeptIds.add(row.id);
+              const [upd] = await tx.update(productVariants)
+                .set({ label: row.label, attributesJson: row.attributesJson, price: String(row.price), isActive: true })
+                .where(and(eq(productVariants.id, row.id), eq(productVariants.storeId, storeId)))
+                .returning();
+              if (upd) transactionSavedVariants.push({
                 id: upd.id,
                 label: upd.label,
                 attributes: (upd.attributesJson || {}) as Record<string, string>,
                 price: Number(upd.price || 0),
                 isActive: upd.isActive,
               });
-            }
-          } else {
-            const [ins] = await db
-              .insert(productVariants)
-              .values({
+            } else {
+              const [ins] = await tx.insert(productVariants).values({
                 storeId,
-                productId: prod.id,
+                productId: lockedProduct.id,
                 label: row.label,
                 attributesJson: row.attributesJson,
                 price: String(row.price),
                 isActive: true,
-              })
-              .returning();
-            if (ins) {
-              keptIds.add(ins.id);
-              savedVariants.push({
-                id: ins.id,
-                label: ins.label,
-                attributes: (ins.attributesJson || {}) as Record<string, string>,
-                price: Number(ins.price || 0),
-                isActive: ins.isActive,
-              });
+              }).returning();
+              if (ins) {
+                transactionKeptIds.add(ins.id);
+                transactionSavedVariants.push({
+                  id: ins.id,
+                  label: ins.label,
+                  attributes: (ins.attributesJson || {}) as Record<string, string>,
+                  price: Number(ins.price || 0),
+                  isActive: ins.isActive,
+                });
+              }
             }
           }
-        }
-
-        // Deactivate removed variants (keeps historical order_items intact)
-        const toDeactivate = existingVars.filter((v) => !keptIds.has(v.id) && v.isActive).map((v) => v.id);
-        if (toDeactivate.length > 0) {
-          await db
-            .update(productVariants)
-            .set({ isActive: false })
-            .where(and(
-              eq(productVariants.productId, prod.id),
+          const toDeactivate = currentVars.filter((variant) => !transactionKeptIds.has(variant.id) && variant.isActive).map((variant) => variant.id);
+          if (toDeactivate.length > 0) {
+            await tx.update(productVariants).set({ isActive: false }).where(and(
+              eq(productVariants.productId, lockedProduct.id),
               eq(productVariants.storeId, storeId),
               inArray(productVariants.id, toDeactivate),
             ));
-        }
-
-        if (savedVariants.length > 0) {
-          const minPrice = Math.min(...savedVariants.map((v) => v.price));
-          const currentPrice = Number(prod.price || 0);
-          if (canEditVariantPrices && currentPrice <= 0) {
-            await db.update(products)
-              .set({ price: String(minPrice) })
-              .where(and(eq(products.id, prod.id), eq(products.storeId, storeId)));
           }
-        }
+          if (transactionSavedVariants.length > 0 && canEditVariantPrices && Number(lockedProduct.price || 0) <= 0) {
+            const minPrice = Math.min(...transactionSavedVariants.map((variant) => variant.price));
+            await tx.update(products).set({ price: String(minPrice) })
+              .where(and(eq(products.id, lockedProduct.id), eq(products.storeId, storeId)));
+          }
+          return transactionSavedVariants;
+        });
 
         res.json({
           variants: savedVariants,
