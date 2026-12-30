@@ -68,7 +68,9 @@ const productDeleteStart = routes.indexOf("app.delete(\\n    '/api/merchant/stor
 const productDeleteEnd = routes.indexOf('\\n  );', productDeleteStart);
 const productDeleteRoute = routes.slice(productDeleteStart, productDeleteEnd + 5);
 assert.ok(categoryCreateStart >= 0 && routes.slice(categoryCreateStart, categoryUpdateStart).includes(sharedStoreLock), 'category creation uses shared store lock');
+assert.ok(routes.slice(categoryCreateStart, categoryUpdateStart).includes('tx.insert(categoryAttributes)'), 'category attributes are created inside the locked category transaction');
 assert.ok(categoryUpdateStart >= 0 && routes.slice(categoryUpdateStart, categoryDeleteStart).includes(sharedStoreLock), 'category updates and deactivation use shared store lock');
+assert.ok(routes.slice(categoryUpdateStart, categoryDeleteStart).includes('tx.delete(categoryAttributes)'), 'category attribute changes stay inside the locked category transaction');
 assert.ok(routes.slice(categoryUpdateStart, categoryDeleteStart).includes('lockedCategory') && routes.slice(categoryUpdateStart, categoryDeleteStart).includes(".for('update')"), 'category update rereads and locks current hierarchy row after acquiring store lock');
 assert.ok(categoryDeleteRoute.includes(sharedStoreLock), 'category deletion/deactivation uses shared store lock');
 assert.ok(route.includes(sharedStoreLock), 'template append and replace use shared store lock');
@@ -82,6 +84,7 @@ const variantPutEnd = routes.indexOf("app.delete(", variantPutStart);
 const variantPutRoute = routes.slice(variantPutStart, variantPutEnd);
 assert.ok(variantPutStart >= 0 && variantPutRoute.includes(sharedStoreLock), 'variant replacement uses shared store lock');
 assert.ok(variantPutRoute.includes('currentVars') && variantPutRoute.includes(".for('update')"), 'variant replacement locks and rechecks current variants');
+assert.ok(variantPutRoute.includes('currentCategoryAttrs') && variantPutRoute.includes('currentAllowedAttributeIds'), 'variant replacement rechecks category attribute assignments under store lock');
 
 const provisionStart = seed.indexOf('export async function provisionStoreByType');
 const provisionEnd = seed.indexOf('export async function generateNextOrderNumber', provisionStart);
