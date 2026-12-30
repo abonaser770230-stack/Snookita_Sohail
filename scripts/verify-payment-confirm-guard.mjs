@@ -4,8 +4,8 @@ const start = source.indexOf("'/api/merchant/store/:storeId/orders/:orderId/paym
 const end = source.indexOf("// Merchant Add Product", start);
 const route = source.slice(start, end);
 const checks = [
-  ['serialize payment confirmation under the per-order advisory lock', /pg_advisory_xact_lock\\(741852966, \\$1\\)/.test(route)],
-  ['enqueue payment mirror event inside the same transaction', /await client\\.query\\('BEGIN'\\)/.test(route) && /INSERT INTO public\\.supabase_order_outbox/.test(route) && /await client\\.query\\('COMMIT'\\)/.test(route)],
+  ['serialize payment confirmation under the per-order advisory lock', route.includes('pg_advisory_xact_lock(741852966, $1)')],
+  ['enqueue payment mirror event inside the same transaction', route.includes("await client.query('BEGIN')") && route.includes('INSERT INTO public.supabase_order_outbox') && route.includes("await client.query('COMMIT')")],
   ['reject invalid store/order identifiers', /Number\.isSafeInteger\(storeId\).*storeId <= 0.*Number\.isSafeInteger\(orderId\).*orderId <= 0/s.test(route)],
   ['scope payment update to order and store', /WHERE id = \$1 AND store_id = \$2/.test(route)],
   ['allow confirmation only for wallet orders', /payment_method = 'wallet'/.test(route)],
