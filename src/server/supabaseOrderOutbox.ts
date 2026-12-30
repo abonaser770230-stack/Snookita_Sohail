@@ -1,10 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
-import { syncOrderToSupabase } from './supabaseClient.ts';
+import { syncOrderPaymentStatusToSupabase, syncOrderToSupabase } from './supabaseClient.ts';
 
 type OutboxPayload = {
-  order: {
+  eventType?: 'order_sync' | 'payment_status';
+  orderId?: number;
+  storeId?: number;
+  paymentStatus?: 'pending' | 'paid' | 'failed' | 'refunded';
+  order?: {
     id: number;
     storeId: number;
     customerName: string;
@@ -29,7 +33,7 @@ type OutboxPayload = {
     paymentMethod: string;
     createdAt: string;
   };
-  items: Array<{
+  items?: Array<{
     id: number;
     productId: number | null;
     productName: string;
@@ -88,19 +92,54 @@ async function claimBatch(): Promise<ClaimedJob[]> {
 }
 
 async function processJob(job: ClaimedJob): Promise<void> {
-  // Guard the tenant/order relationship before sending any data to the remote mirror.
-  if (
-    !job.payload ||
-    !job.payload.order ||
-    Number(job.payload.order.id) !== Number(job.order_id) ||
-    Number(job.payload.order.storeId) !== Number(job.store_id) ||
-    !Array.isArray(job.payload.items)
-  ) {
-    throw new Error('Outbox payload tenant/order boundary validation failed');
+  // Renew the lease while remote I/O is in flight so a slow Supabase request
+  // cannot be reclaimed by another application instance.
+  const heartbeat = setInterval(() => {
+    void db.execute(sql`
+      UPDATE public.supabase_order_outbox
+      SET locked_at = NOW(), updated_at = NOW()
+      WHERE id = ${job.id}
+        AND status = 'processing'
+        AND locked_by = ${WORKER_ID}
+    `).catch((error) => {
+      console.error('Supabase order outbox lease heartbeat failed:', { jobId: job.id, error });
+    });
+  }, 60_000);
+  try {
+    if (!job.payload) throw new Error('Outbox payload is missing');
+    if (job.payload.eventType === 'payment_status') {
+      if (
+        Number(job.payload.orderId) !== Number(job.order_id) ||
+        Number(job.payload.storeId) !== Number(job.store_id) ||
+        !['pending', 'paid', 'failed', 'refunded'].includes(String(job.payload.paymentStatus))
+      ) {
+        throw new Error('Outbox payment payload tenant/order boundary validation failed');
+      }
+      const result = await syncOrderPaymentStatusToSupabase(
+        job.order_id,
+        job.payload.paymentStatus as 'pending' | 'paid' | 'failed' | 'refunded',
+        job.store_id,
+      );
+      if (!result.ok) throw new Error(result.error || 'Supabase payment status sync failed');
+      return;
+    }
+  
+    // Guard the tenant/order relationship before sending any data to the remote mirror.
+    if (
+      !job.payload.order ||
+      Number(job.payload.order.id) !== Number(job.order_id) ||
+      Number(job.payload.order.storeId) !== Number(job.store_id) ||
+      !Array.isArray(job.payload.items)
+    ) {
+      throw new Error('Outbox payload tenant/order boundary validation failed');
+    }
+  
+    const result = await syncOrderToSupabase(job.payload.order, job.payload.items);
+    if (!result.ok) throw new Error(result.error || 'Supabase order sync failed');
+  
+  } finally {
+    clearInterval(heartbeat);
   }
-
-  const result = await syncOrderToSupabase(job.payload.order, job.payload.items);
-  if (!result.ok) throw new Error(result.error || 'Supabase order sync failed');
 }
 
 async function finishJob(job: ClaimedJob): Promise<void> {
@@ -147,14 +186,16 @@ export async function processSupabaseOrderOutboxBatch(): Promise<void> {
   running = true;
   try {
     const jobs = await claimBatch();
-    for (const job of jobs) {
+    // Claims are bounded to ten jobs; process them concurrently so later
+    // claimed jobs do not lose their five-minute lease while waiting in a queue.
+    await Promise.all(jobs.map(async (job) => {
       try {
         await processJob(job);
         await finishJob(job);
       } catch (error) {
         await failJob(job, error);
       }
-    }
+    }));
   } catch (error) {
     console.error('Supabase order outbox batch failed:', error);
   } finally {
