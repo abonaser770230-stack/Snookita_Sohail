@@ -535,18 +535,14 @@ export async function ensureDemoTrackBurgerStore(): Promise<typeof stores.$infer
         .onConflictDoNothing();
     }
 
-    // Ensure category "برجر" exists
-    const existingCats = await db
-      .select()
-      .from(categories)
-      .where(and(eq(categories.storeId, store.id), eq(categories.name, 'برجر')))
-      .limit(1);
-
-    let burgerCat = existingCats[0] || null;
-    if (!burgerCat) {
-      const [insertedCat] = await db
-        .insert(categories)
-        .values({
+    // Ensure demo catalog rows under the same lock used by order creation.
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(741852963, ${store.id})`);
+      const existingCats = await tx.select().from(categories)
+        .where(and(eq(categories.storeId, store.id), eq(categories.name, 'برجر'))).limit(1);
+      let burgerCat = existingCats[0] || null;
+      if (!burgerCat) {
+        const [insertedCat] = await tx.insert(categories).values({
           storeId: store.id,
           parentId: null,
           level: 1,
@@ -557,56 +553,49 @@ export async function ensureDemoTrackBurgerStore(): Promise<typeof stores.$infer
           imageUrl: restaurantCover,
           sortOrder: 1,
           isActive: true,
-        })
-        .returning();
-      burgerCat = insertedCat;
-    }
+        }).returning();
+        burgerCat = insertedCat;
+      }
 
-    // Ensure products "تراك برجر" (2000) and "شاورما" (850) exist
-    const existingProds = await db
-      .select()
-      .from(products)
-      .where(eq(products.storeId, store.id))
-      .orderBy(desc(products.id));
-
-    const hasTrackBurger = existingProds.some((p) => p.name.trim() === 'تراك برجر');
-    const hasShawarma = existingProds.some((p) => p.name.trim() === 'شاورما');
-
-    if (!hasTrackBurger) {
-      await db.insert(products).values({
-        storeId: store.id,
-        categoryId: burgerCat.id,
-        templateId: null,
-        name: 'تراك برجر',
-        emoji: '🍔',
-        description: 'برجر تراك المميز طازج وساخن',
-        price: '2000',
-        oldPrice: null,
-        costPrice: '0',
-        imageUrl: restaurantCover,
-        thumbUrl: restaurantCover,
-        isFeatured: true,
-        isActive: true,
-      });
-    }
-
-    if (!hasShawarma) {
-      await db.insert(products).values({
-        storeId: store.id,
-        categoryId: burgerCat.id,
-        templateId: null,
-        name: 'شاورما',
-        emoji: '🌯',
-        description: 'شاورما طازجة بتتبيلة خاصة',
-        price: '850',
-        oldPrice: null,
-        costPrice: '0',
-        imageUrl: restaurantCover,
-        thumbUrl: restaurantCover,
-        isFeatured: false,
-        isActive: true,
-      });
-    }
+      const existingProds = await tx.select().from(products)
+        .where(eq(products.storeId, store.id)).orderBy(desc(products.id));
+      const hasTrackBurger = existingProds.some((p) => p.name.trim() === 'تراك برجر');
+      const hasShawarma = existingProds.some((p) => p.name.trim() === 'شاورما');
+      if (!hasTrackBurger) {
+        await tx.insert(products).values({
+          storeId: store.id,
+          categoryId: burgerCat.id,
+          templateId: null,
+          name: 'تراك برجر',
+          emoji: '🍔',
+          description: 'برجر تراك المميز طازج وساخن',
+          price: '2000',
+          oldPrice: null,
+          costPrice: '0',
+          imageUrl: restaurantCover,
+          thumbUrl: restaurantCover,
+          isFeatured: true,
+          isActive: true,
+        });
+      }
+      if (!hasShawarma) {
+        await tx.insert(products).values({
+          storeId: store.id,
+          categoryId: burgerCat.id,
+          templateId: null,
+          name: 'شاورما',
+          emoji: '🌯',
+          description: 'شاورما طازجة بتتبيلة خاصة',
+          price: '850',
+          oldPrice: null,
+          costPrice: '0',
+          imageUrl: restaurantCover,
+          thumbUrl: restaurantCover,
+          isFeatured: false,
+          isActive: true,
+        });
+      }
+    });
 
     // Ensure bot channels & flows exist for WhatsApp ordering/bot
     await db
