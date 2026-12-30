@@ -1,6 +1,7 @@
 import {
   boolean,
   integer,
+  index,
   jsonb,
   numeric,
   pgTable,
@@ -401,6 +402,54 @@ export const orderItems = pgTable('order_items', {
   quantity: integer('quantity').notNull(),
   profitPerItem: numeric('profit_per_item', { precision: 12, scale: 2 }).notNull().default('0'),
 });
+
+export const supabaseOrderOutbox = pgTable(
+  'supabase_order_outbox',
+  {
+    id: serial('id').primaryKey(),
+    storeId: integer('store_id')
+      .notNull()
+      .references(() => stores.id, { onDelete: 'cascade' }),
+    orderId: integer('order_id')
+      .notNull()
+      .references(() => orders.id, { onDelete: 'cascade' }),
+    payload: jsonb('payload').$type<{
+      order: {
+        id: number;
+        storeId: number;
+        customerName: string;
+        customerPhone: string;
+        customerAddress: string;
+        items: CartItemJson[];
+        deliveryFee: string;
+        total: string;
+        status: string;
+        paymentMethod: string;
+        createdAt: string;
+      };
+      items: Array<{
+        id: number;
+        productId: number | null;
+        productName: string;
+        quantity: number;
+        price: string;
+      }>;
+    }>().notNull(),
+    status: text('status').notNull().default('pending'),
+    attempts: integer('attempts').notNull().default(0),
+    availableAt: timestamp('available_at').defaultNow().notNull(),
+    lockedAt: timestamp('locked_at'),
+    lockedBy: text('locked_by').notNull().default(''),
+    lastError: text('last_error').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+    processedAt: timestamp('processed_at'),
+  },
+  (table) => [
+    index('supabase_order_outbox_ready_idx').on(table.status, table.availableAt, table.id),
+    index('supabase_order_outbox_store_order_idx').on(table.storeId, table.orderId, table.id),
+  ],
+);
 
 export const orderStatusHistory = pgTable('order_status_history', {
   id: serial('id').primaryKey(),
