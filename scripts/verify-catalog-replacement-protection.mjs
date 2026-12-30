@@ -60,4 +60,25 @@ assert.notEqual(categoryUpdateStart, -1, 'merchant category update route exists'
 assert.ok(routes.indexOf('isCategoryAncestorChainActive(storeId, pid)', categoryUpdateStart) > categoryUpdateStart, 'category moves cannot target retired or invalid parents');
 assert.match(route, /activeCategories\.map\(\(category\) => syncCategoryToSupabase/, 'template categories are mirrored to Supabase');
 assert.match(route, /activeProducts\.map\(\(product\) => syncProductToSupabase/, 'template products are mirrored to Supabase');
-console.log('Catalog replacement checks: 35/35 passed');
+
+const sharedStoreLock = 'pg_advisory_xact_lock(741852963, ${storeId})';
+const productCreateEnd = routes.indexOf("app.patch(\\n    '/api/merchant/store/:storeId/products/:productId'", createProductStart);
+const productCreateRoute = routes.slice(createProductStart, productCreateEnd);
+const productDeleteStart = routes.indexOf("app.delete(\\n    '/api/merchant/store/:storeId/products/:productId'");
+const productDeleteEnd = routes.indexOf('\\n  );', productDeleteStart);
+const productDeleteRoute = routes.slice(productDeleteStart, productDeleteEnd + 5);
+assert.ok(categoryCreateStart >= 0 && routes.slice(categoryCreateStart, categoryUpdateStart).includes(sharedStoreLock), 'category creation uses shared store lock');
+assert.ok(categoryUpdateStart >= 0 && routes.slice(categoryUpdateStart, categoryDeleteStart).includes(sharedStoreLock), 'category updates and deactivation use shared store lock');
+assert.ok(categoryDeleteRoute.includes(sharedStoreLock), 'category deletion/deactivation uses shared store lock');
+assert.ok(route.includes(sharedStoreLock), 'template append and replace use shared store lock');
+assert.ok(productCreateRoute.includes(sharedStoreLock), 'product creation revalidates category ancestry under shared store lock');
+assert.ok(updateProductStart >= 0 && routes.slice(updateProductStart, productDeleteStart).includes(sharedStoreLock), 'product updates and reactivation use shared store lock');
+assert.ok(productDeleteRoute.includes(sharedStoreLock), 'product archival uses shared store lock');
+const provisionStart = seed.indexOf('export async function provisionStoreByType');
+const provisionEnd = seed.indexOf('export async function generateNextOrderNumber', provisionStart);
+const provisionBody = seed.slice(provisionStart, provisionEnd);
+assert.ok(provisionBody.includes(sharedStoreLock), 'store provisioning uses shared store lock');
+assert.ok(provisionBody.includes('await tx.insert(categories)'), 'store provisioning writes categories through its transaction');
+assert.ok(provisionBody.includes('await tx.insert(products)'), 'store provisioning writes products through its transaction');
+
+console.log('Catalog replacement checks: 43/43 passed');
