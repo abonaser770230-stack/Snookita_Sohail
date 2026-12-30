@@ -27,7 +27,7 @@ assert.match(worker, /payload\.order\.storeId[\s\S]*job\.store_id/, 'worker must
 assert.ok(supabase.includes("keepIds.join(',')"), 'successful item upserts must be followed by stale item cleanup');
 assert.match(server, /startSupabaseOrderOutboxWorker\(\)/);
 
-console.log('PASS: durable outbox schema and mirrored migration');
+console.log('PASS: durable outbox schema and primary-PostgreSQL migration');
 console.log('PASS: order creation and status changes enqueue atomically');
 console.log('PASS: multi-instance claims, per-order sequencing, leases, and retry backoff');
 console.log('PASS: tenant-bound payload validation and stale order-item cleanup');
