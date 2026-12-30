@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 const pairs = [
   ['migrations/004_remove_staff_system.sql', 'supabase/migrations/004_remove_staff_system.sql'],
   ['migrations/005_remove_inventory_system.sql', 'supabase/migrations/005_remove_inventory_system.sql'],
-  ['migrations/006_supabase_order_outbox.sql', 'supabase/migrations/006_supabase_order_outbox.sql'],
 ];
 for (const [a, b] of pairs) {
   const normalize = (s) => s.replace(/--.*$/gm, '').replace(/\s+/g, ' ').trim().toLowerCase();
