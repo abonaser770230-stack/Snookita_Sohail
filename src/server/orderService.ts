@@ -8,6 +8,7 @@ import {
   orderItems,
   orderStatusHistory,
   orders,
+  supabaseOrderOutbox,
   products,
   productVariants,
   revenues,
@@ -407,6 +408,36 @@ export async function createOrderTransaction(input: CreateOrderInput) {
       changedBy: input.channel,
     });
 
+    if (process.env['SUPABASE_ORDER_OUTBOX_ENABLED'] === 'true') {
+      const snapshotItems = await tx.select().from(orderItems).where(eq(orderItems.orderId, newOrder.id));
+      await tx.insert(supabaseOrderOutbox).values({
+        storeId: newOrder.storeId,
+        orderId: newOrder.id,
+        payload: {
+          order: {
+            id: newOrder.id,
+            storeId: newOrder.storeId,
+            customerName: newOrder.customerName,
+            customerPhone: newOrder.customerPhone,
+            customerAddress: newOrder.customerAddress,
+            items: newOrder.items,
+            deliveryFee: String(newOrder.deliveryFee || 0),
+            total: String(newOrder.total || 0),
+            status: newOrder.status,
+            paymentMethod: newOrder.paymentMethod,
+            createdAt: newOrder.createdAt.toISOString(),
+          },
+          items: snapshotItems.map((item) => ({
+            id: item.id,
+            productId: item.productId,
+            productName: item.productName,
+            quantity: item.quantity,
+            price: String(item.priceAtPurchase),
+          })),
+        },
+      });
+    }
+
     if (customerId) {
       await tx
         .update(customers)
@@ -465,11 +496,12 @@ export async function createOrderTransaction(input: CreateOrderInput) {
     paymentLabel,
   });
 
-  try {
-    const savedItems = await db
-      .select()
-      .from(orderItems)
-      .where(eq(orderItems.orderId, created.order.id));
+  if (process.env['SUPABASE_ORDER_OUTBOX_ENABLED'] !== 'true') {
+    try {
+      const savedItems = await db
+        .select()
+        .from(orderItems)
+        .where(eq(orderItems.orderId, created.order.id));
     const syncResult = await syncOrderToSupabase(
       {
         id: created.order.id,
@@ -495,7 +527,8 @@ export async function createOrderTransaction(input: CreateOrderInput) {
     if (!syncResult.ok) console.warn('Order committed in PostgreSQL but Supabase sync failed:', syncResult.error);
   } catch (syncError) {
     console.warn('Order committed in PostgreSQL but Supabase sync threw:', syncError);
-    // non-blocking Supabase sync warning already logged
+      // non-blocking Supabase sync warning already logged
+    }
   }
 
   return created.order;
@@ -604,6 +637,36 @@ export async function updateOrderStatusTransaction(params: {
       changedBy: params.changedBy,
     });
 
+    if (process.env['SUPABASE_ORDER_OUTBOX_ENABLED'] === 'true') {
+      const snapshotItems = await tx.select().from(orderItems).where(eq(orderItems.orderId, orderId));
+      await tx.insert(supabaseOrderOutbox).values({
+        storeId,
+        orderId,
+        payload: {
+          order: {
+            id: updatedOrder.id,
+            storeId: updatedOrder.storeId,
+            customerName: updatedOrder.customerName,
+            customerPhone: updatedOrder.customerPhone,
+            customerAddress: updatedOrder.customerAddress,
+            items: Array.isArray(updatedOrder.items) ? updatedOrder.items : [],
+            deliveryFee: String(updatedOrder.deliveryFee || 0),
+            total: String(updatedOrder.total || 0),
+            status: updatedOrder.status,
+            paymentMethod: updatedOrder.paymentMethod,
+            createdAt: updatedOrder.createdAt.toISOString(),
+          },
+          items: snapshotItems.map((item) => ({
+            id: item.id,
+            productId: item.productId,
+            productName: item.productName,
+            quantity: item.quantity,
+            price: String(item.priceAtPurchase),
+          })),
+        },
+      });
+    }
+
     return { order: updatedOrder, changed: true };
   });
 
@@ -652,8 +715,9 @@ export async function updateOrderStatusTransaction(params: {
     status: params.newStatus,
   }).catch(() => {});
 
-  try {
-    const savedItems = await db.select().from(orderItems).where(eq(orderItems.orderId, updatedOrder.id));
+  if (process.env['SUPABASE_ORDER_OUTBOX_ENABLED'] !== 'true') {
+    try {
+      const savedItems = await db.select().from(orderItems).where(eq(orderItems.orderId, updatedOrder.id));
     const syncResult = await syncOrderToSupabase(
       {
         id: updatedOrder.id,
@@ -677,8 +741,9 @@ export async function updateOrderStatusTransaction(params: {
       })),
     );
     if (!syncResult.ok) console.warn('Order status committed in PostgreSQL but Supabase sync failed:', syncResult.error);
-  } catch (syncError) {
-    console.warn('Order status committed in PostgreSQL but Supabase sync threw:', syncError);
+    } catch (syncError) {
+      console.warn('Order status committed in PostgreSQL but Supabase sync threw:', syncError);
+    }
   }
 
   return updatedOrder;
