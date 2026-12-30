@@ -62,9 +62,9 @@ function getSupabaseServerKey(): string {
 }
 
 function getSupabaseDirectDbUrl(): string {
-  return String(
-    process.env['SUPABASE_DB_URL'] || process.env['DATABASE_URL'] || '',
-  ).trim();
+  // Supabase schema auto-application must never fall back to the primary
+  // PostgreSQL DATABASE_URL. Require an explicitly dedicated Supabase URL.
+  return String(process.env['SUPABASE_DB_URL'] || '').trim();
 }
 
 function resolveProjectRef(url: string): string {
