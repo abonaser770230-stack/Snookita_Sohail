@@ -4264,15 +4264,38 @@ export function registerRoutes(app: Express): void {
         resolvedLevel = 2;
       }
 
-      const existingCats = await db
-        .select({ sortOrder: categories.sortOrder })
-        .from(categories)
-        .where(eq(categories.storeId, storeId));
-      const nextSort = existingCats.reduce((max, c) => Math.max(max, c.sortOrder || 0), 0) + 1;
+      const attrIds = Array.isArray(b.attributeIds)
+        ? Array.from(new Set(b.attributeIds.map(Number).filter((n) => Number.isFinite(n) && n > 0)))
+        : [];
 
-      const [created] = await db
-        .insert(categories)
-        .values({
+      const created = await db.transaction(async (tx) => {
+        // Shared with order creation and every catalog mutation for this store.
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(741852963, ${storeId})`);
+        if (resolvedParentId !== null) {
+          const parentChainResult = await tx.execute(sql`
+            WITH RECURSIVE category_ancestors AS (
+              SELECT id, parent_id, store_id, is_active
+              FROM categories
+              WHERE id = ${resolvedParentId} AND store_id = ${storeId}
+              UNION
+              SELECT parent.id, parent.parent_id, parent.store_id, parent.is_active
+              FROM categories parent
+              INNER JOIN category_ancestors child
+                ON parent.id = child.parent_id AND parent.store_id = child.store_id
+            )
+            SELECT id, parent_id, is_active FROM category_ancestors
+          `);
+          const chain = parentChainResult.rows as Array<{ id: number | string; parent_id: number | string | null; is_active: boolean | null }>;
+          const ids = new Set(chain.map((row) => Number(row.id)));
+          if (chain.length === 0 || !chain.some((row) => row.parent_id === null) ||
+              chain.some((row) => row.is_active === false || (row.parent_id !== null && !ids.has(Number(row.parent_id))))) {
+            throw new Error('القسم الرئيسي غير نشط أو غير صالح في متجرك');
+          }
+        }
+        const existingCats = await tx.select({ sortOrder: categories.sortOrder })
+          .from(categories).where(eq(categories.storeId, storeId));
+        const nextSort = existingCats.reduce((max, c) => Math.max(max, c.sortOrder || 0), 0) + 1;
+        const [inserted] = await tx.insert(categories).values({
           storeId,
           parentId: resolvedParentId,
           level: resolvedLevel,
@@ -4283,12 +4306,10 @@ export function registerRoutes(app: Express): void {
           imageUrl: '',
           sortOrder: nextSort,
           isActive: true,
-        })
-        .returning();
+        }).returning();
+        return inserted;
+      });
 
-      const attrIds = Array.isArray(b.attributeIds)
-        ? Array.from(new Set(b.attributeIds.map(Number).filter((n) => Number.isFinite(n) && n > 0)))
-        : [];
       if (attrIds.length > 0) {
         await db
           .insert(categoryAttributes)
@@ -4384,9 +4405,29 @@ export function registerRoutes(app: Express): void {
         }
 
         const { updated, archivedCategories, archivedProducts } = await db.transaction(async (tx) => {
+          await tx.execute(sql`SELECT pg_advisory_xact_lock(741852963, ${storeId})`);
           let categoryIds = [categoryId];
           let archivedProducts: Array<typeof products.$inferSelect> = [];
           let archivedCategories: Array<typeof categories.$inferSelect> = [];
+          if (nextParentId !== undefined && nextParentId !== null) {
+            const movedParentChain = await tx.execute(sql`
+              WITH RECURSIVE category_ancestors AS (
+                SELECT id, parent_id, store_id, is_active FROM categories
+                WHERE id = ${nextParentId} AND store_id = ${storeId}
+                UNION
+                SELECT parent.id, parent.parent_id, parent.store_id, parent.is_active
+                FROM categories parent INNER JOIN category_ancestors child
+                  ON parent.id = child.parent_id AND parent.store_id = child.store_id
+              )
+              SELECT id, parent_id, is_active FROM category_ancestors
+            `);
+            const movedChain = movedParentChain.rows as Array<{ id: number | string; parent_id: number | string | null; is_active: boolean | null }>;
+            const movedIds = new Set(movedChain.map((row) => Number(row.id)));
+            if (movedChain.length === 0 || !movedChain.some((row) => row.parent_id === null) ||
+                movedChain.some((row) => row.is_active === false || (row.parent_id !== null && !movedIds.has(Number(row.parent_id))))) {
+              throw new Error('لا يمكن نقل القسم تحت قسم رئيسي غير نشط أو غير صالح');
+            }
+          }
           if (b.isActive === true) {
             const targetParentId = nextParentId !== undefined ? nextParentId : existing.parentId;
             if (targetParentId !== null) {
@@ -4955,6 +4996,7 @@ export function registerRoutes(app: Express): void {
           // Retire the previous catalog instead of deleting it. Product ratings,
           // favorites, variants and order history must remain linked to their original rows.
           const replacement = await db.transaction(async (tx) => {
+            await tx.execute(sql`SELECT pg_advisory_xact_lock(741852963, ${storeId})`);
             retiredProducts = await tx.update(products)
               .set({ isActive: false })
               .where(eq(products.storeId, storeId))
@@ -4968,7 +5010,10 @@ export function registerRoutes(app: Express): void {
           });
           stats = replacement;
         } else {
-          stats = await applySectorTemplate3Level(storeId, sectorKey);
+          stats = await db.transaction(async (tx) => {
+            await tx.execute(sql`SELECT pg_advisory_xact_lock(741852963, ${storeId})`);
+            return applySectorTemplate3Level(storeId, sectorKey, tx);
+          });
         }
 
         // Keep the external catalog mirror aligned with the active rows after
@@ -5181,9 +5226,26 @@ export function registerRoutes(app: Express): void {
       }
       const numCost = Math.max(0, Number(b.costPrice || 0));
 
-      const [created] = await db
-        .insert(products)
-        .values({
+      const created = await db.transaction(async (tx) => {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(741852963, ${storeId})`);
+        const chainResult = await tx.execute(sql`
+          WITH RECURSIVE category_ancestors AS (
+            SELECT id, parent_id, store_id, is_active FROM categories
+            WHERE id = ${resolvedCatId} AND store_id = ${storeId}
+            UNION
+            SELECT parent.id, parent.parent_id, parent.store_id, parent.is_active
+            FROM categories parent INNER JOIN category_ancestors child
+              ON parent.id = child.parent_id AND parent.store_id = child.store_id
+          )
+          SELECT id, parent_id, is_active FROM category_ancestors
+        `);
+        const chain = chainResult.rows as Array<{ id: number | string; parent_id: number | string | null; is_active: boolean | null }>;
+        const ids = new Set(chain.map((row) => Number(row.id)));
+        if (chain.length === 0 || !chain.some((row) => row.parent_id === null) ||
+            chain.some((row) => row.is_active === false || (row.parent_id !== null && !ids.has(Number(row.parent_id))))) {
+          throw new Error('القسم المختار أو أحد أقسامه الرئيسية غير نشط أو غير صالح في متجرك');
+        }
+        const [inserted] = await tx.insert(products).values({
           storeId,
           categoryId: resolvedCatId,
           unitId: resolvedUnit.id,
@@ -5196,8 +5258,9 @@ export function registerRoutes(app: Express): void {
           imageUrl: imgCheck.url,
           thumbUrl: thumbCheck.url || imgCheck.url,
           isActive: true,
-        })
-        .returning();
+        }).returning();
+        return inserted;
+      });
 
 
 
@@ -5371,9 +5434,29 @@ export function registerRoutes(app: Express): void {
           }
         }
 
-        const [updated] = await db
-          .update(products)
-          .set({
+        const updated = await db.transaction(async (tx) => {
+          await tx.execute(sql`SELECT pg_advisory_xact_lock(741852963, ${storeId})`);
+          const targetCategoryId = nextCategoryId ?? existing.categoryId;
+          if (nextCategoryId !== undefined || b.isActive === true) {
+            const chainResult = await tx.execute(sql`
+              WITH RECURSIVE category_ancestors AS (
+                SELECT id, parent_id, store_id, is_active FROM categories
+                WHERE id = ${targetCategoryId} AND store_id = ${storeId}
+                UNION
+                SELECT parent.id, parent.parent_id, parent.store_id, parent.is_active
+                FROM categories parent INNER JOIN category_ancestors child
+                  ON parent.id = child.parent_id AND parent.store_id = child.store_id
+              )
+              SELECT id, parent_id, is_active FROM category_ancestors
+            `);
+            const chain = chainResult.rows as Array<{ id: number | string; parent_id: number | string | null; is_active: boolean | null }>;
+            const ids = new Set(chain.map((row) => Number(row.id)));
+            if (chain.length === 0 || !chain.some((row) => row.parent_id === null) ||
+                chain.some((row) => row.is_active === false || (row.parent_id !== null && !ids.has(Number(row.parent_id))))) {
+              throw new Error('لا يمكن نقل الصنف أو إظهاره تحت قسم غير نشط أو غير صالح');
+            }
+          }
+          const [saved] = await tx.update(products).set({
             name: nextName,
             categoryId: nextCategoryId,
             unitId: nextUnitId,
@@ -5381,15 +5464,14 @@ export function registerRoutes(app: Express): void {
             description: nextDesc,
             price: nextPrice,
             costPrice: nextCost,
-            oldPrice:
-              b.oldPrice !== undefined ? (b.oldPrice ? String(Number(b.oldPrice)) : null) : undefined,
+            oldPrice: b.oldPrice !== undefined ? (b.oldPrice ? String(Number(b.oldPrice)) : null) : undefined,
             imageUrl: nextImage,
             thumbUrl: nextThumb,
             isActive: b.isActive !== undefined ? Boolean(b.isActive) : undefined,
             isFeatured: b.isFeatured !== undefined ? Boolean(b.isFeatured) : undefined,
-          })
-          .where(and(eq(products.id, productId), eq(products.storeId, storeId)))
-          .returning();
+          }).where(and(eq(products.id, productId), eq(products.storeId, storeId))).returning();
+          return saved;
+        });
 
 
 
