@@ -18,6 +18,7 @@
     "test:payment-confirm": "node scripts/verify-payment-confirm-guard.mjs",
     "test:admin-store-toggle": "node scripts/verify-admin-store-toggle.mjs",
     "test:supabase-schema-diagnostics": "node scripts/verify-supabase-schema-diagnostics.mjs",
+    "test:supabase-db-url-isolation": "node scripts/verify-supabase-db-url-isolation.mjs",
     "test:backup": "node scripts/verify-backup-validation.mjs",
     "test:store-delete": "node scripts/verify-store-deletion-protection.mjs",
     "test:bot-cart-prices": "node scripts/verify-bot-cart-current-prices.mjs",
