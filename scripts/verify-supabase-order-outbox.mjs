@@ -19,6 +19,7 @@ assert.equal((orderService.match(/tx\.insert\(supabaseOrderOutbox\)/g) || []).le
   'order creation and status transitions must enqueue within their transaction callbacks');
 assert.match(orderService, /SUPABASE_ORDER_OUTBOX_ENABLED/);
 assert.match(worker, /syncOrderPaymentStatusToSupabase/, 'payment events must use the dedicated mirror helper');
+assert.match(supabase, /store_id=eq\.\$\{tenantId\}/, 'payment mirror updates must be scoped to the matching tenant when called by the outbox');
 assert.match(worker, /eventType === 'payment_status'/, 'worker must dispatch durable payment-status events');
 assert.ok(routes.includes('INSERT INTO public.supabase_order_outbox'), 'payment confirmation must enqueue its mirror event');
 assert.match(worker, /FOR UPDATE SKIP LOCKED/, 'multi-instance worker must claim jobs without duplicate claims');
