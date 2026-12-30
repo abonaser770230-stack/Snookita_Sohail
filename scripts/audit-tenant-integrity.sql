@@ -41,9 +41,19 @@ SELECT 'category_parent_cycle', walk.start_id, walk.store_id,
 FROM category_walk walk
 WHERE walk.cycle_found
 UNION ALL
+SELECT 'product_category_missing', p.id, p.store_id, p.category_id, NULL::INTEGER
+FROM public.products p
+LEFT JOIN public.categories c ON c.id = p.category_id
+WHERE c.id IS NULL
+UNION ALL
 SELECT 'product_category_cross_store', p.id, p.store_id, p.category_id, c.store_id
 FROM public.products p JOIN public.categories c ON c.id = p.category_id
 WHERE p.store_id <> c.store_id
+UNION ALL
+SELECT 'variant_product_missing', v.id, v.store_id, v.product_id, NULL::INTEGER
+FROM public.product_variants v
+LEFT JOIN public.products p ON p.id = v.product_id
+WHERE p.id IS NULL
 UNION ALL
 SELECT 'variant_product_cross_store', v.id, v.store_id, v.product_id, p.store_id
 FROM public.product_variants v JOIN public.products p ON p.id = v.product_id
