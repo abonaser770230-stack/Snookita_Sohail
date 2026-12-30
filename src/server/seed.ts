@@ -246,6 +246,10 @@ export async function applySectorTemplate3Level(
 }
 
 export async function provisionStoreByType(storeId: number, storeType: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    // Store provisioning must not race catalog mutations or order creation.
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(741852963, ${storeId})`);
+
   const existingCats = await db
     .select()
     .from(categories)
@@ -336,7 +340,7 @@ export async function provisionStoreByType(storeId: number, storeType: string): 
         .filter((x): x is NonNullable<typeof x> => Boolean(x));
 
       if (itemRows.length > 0) {
-        await db.insert(products).values(itemRows);
+        await tx.insert(products).values(itemRows);
       }
     }
   } else {
@@ -373,7 +377,7 @@ export async function provisionStoreByType(storeId: number, storeType: string): 
 
         const matchedItems = typeTemplates.filter((t) => t.categoryKey === catPalette.key);
         if (matchedItems.length > 0) {
-          await db.insert(products).values(
+          await tx.insert(products).values(
             matchedItems.map((t) => ({
               storeId,
               categoryId: insertedCat.id,
@@ -396,7 +400,7 @@ export async function provisionStoreByType(storeId: number, storeType: string): 
   }
 
   // Initialize isolated bot channels for this store
-  await db.insert(botChannels).values([
+  await tx.insert(botChannels).values([
     {
       storeId,
       channel: 'whatsapp',
@@ -425,7 +429,7 @@ export async function provisionStoreByType(storeId: number, storeType: string): 
 
   // Initialize isolated bot flow texts for this store
   const flowEntries = Object.entries(DEFAULT_BOT_SETTINGS);
-  await db.insert(botFlows).values(
+  await tx.insert(botFlows).values(
     flowEntries.map(([step, messageTemplateAr]) => ({
       storeId,
       step,
@@ -433,8 +437,9 @@ export async function provisionStoreByType(storeId: number, storeType: string): 
       buttonsJson: [],
     })),
   );
-}
 
+  });
+}
 export async function generateNextOrderNumber(): Promise<string> {
   const res = await db.execute(sql`SELECT COALESCE(MAX(id), 0) + 1001 AS next_num FROM orders`);
   const nextNum = Number((res.rows[0] as { next_num?: string | number })?.next_num || 1001);
