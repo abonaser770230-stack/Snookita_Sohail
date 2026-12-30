@@ -4307,15 +4307,13 @@ export function registerRoutes(app: Express): void {
           sortOrder: nextSort,
           isActive: true,
         }).returning();
+        if (attrIds.length > 0) {
+          await tx.insert(categoryAttributes)
+            .values(attrIds.map((attributeId) => ({ categoryId: inserted.id, attributeId })))
+            .onConflictDoNothing();
+        }
         return inserted;
       });
-
-      if (attrIds.length > 0) {
-        await db
-          .insert(categoryAttributes)
-          .values(attrIds.map((attributeId) => ({ categoryId: created.id, attributeId })))
-          .onConflictDoNothing();
-      }
 
       await syncCategoryToSupabase({
         id: created.id,
@@ -4404,7 +4402,7 @@ export function registerRoutes(app: Express): void {
           }
         }
 
-        const { updated, archivedCategories, archivedProducts } = await db.transaction(async (tx) => {
+        const { updated, archivedCategories, archivedProducts, savedAttrIds } = await db.transaction(async (tx) => {
           await tx.execute(sql`SELECT pg_advisory_xact_lock(741852963, ${storeId})`);
           const [lockedCategory] = await tx.select().from(categories)
             .where(and(eq(categories.id, categoryId), eq(categories.storeId, storeId)))
@@ -4500,7 +4498,17 @@ export function registerRoutes(app: Express): void {
             })
             .where(and(eq(categories.id, categoryId), eq(categories.storeId, storeId)))
             .returning();
-          return { updated, archivedCategories, archivedProducts };
+          let savedAttrIds: number[] | undefined = undefined;
+          if (Array.isArray(b.attributeIds)) {
+            savedAttrIds = Array.from(new Set(b.attributeIds.map(Number).filter((n) => Number.isFinite(n) && n > 0)));
+            await tx.delete(categoryAttributes).where(eq(categoryAttributes.categoryId, categoryId));
+            if (savedAttrIds.length > 0) {
+              await tx.insert(categoryAttributes)
+                .values(savedAttrIds.map((attributeId) => ({ categoryId, attributeId })))
+                .onConflictDoNothing();
+            }
+          }
+          return { updated, archivedCategories, archivedProducts, savedAttrIds };
         });
         if (b.isActive === false) {
           await Promise.all([
@@ -4538,22 +4546,6 @@ export function registerRoutes(app: Express): void {
               console.error('Patched category product archive mirror sync failed:', product.id, error);
             })),
           ]);
-        }
-
-        let savedAttrIds: number[] | undefined = undefined;
-        if (Array.isArray(b.attributeIds)) {
-          savedAttrIds = Array.from(
-            new Set(b.attributeIds.map(Number).filter((n) => Number.isFinite(n) && n > 0)),
-          );
-          await db
-            .delete(categoryAttributes)
-            .where(eq(categoryAttributes.categoryId, categoryId));
-          if (savedAttrIds.length > 0) {
-            await db
-              .insert(categoryAttributes)
-              .values(savedAttrIds.map((attributeId) => ({ categoryId, attributeId })))
-              .onConflictDoNothing();
-          }
         }
 
         if (updated && b.isActive !== false) {
