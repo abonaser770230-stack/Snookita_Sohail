@@ -62,10 +62,10 @@ assert.match(route, /activeCategories\.map\(\(category\) => syncCategoryToSupaba
 assert.match(route, /activeProducts\.map\(\(product\) => syncProductToSupabase/, 'template products are mirrored to Supabase');
 
 const sharedStoreLock = 'pg_advisory_xact_lock(741852963, ${storeId})';
-const productCreateEnd = routes.indexOf("app.patch(\\n    '/api/merchant/store/:storeId/products/:productId'", createProductStart);
+const productCreateEnd = routes.indexOf("app.patch(\n    '/api/merchant/store/:storeId/products/:productId'", createProductStart);
 const productCreateRoute = routes.slice(createProductStart, productCreateEnd);
-const productDeleteStart = routes.indexOf("app.delete(\\n    '/api/merchant/store/:storeId/products/:productId'");
-const productDeleteEnd = routes.indexOf('\\n  );', productDeleteStart);
+const productDeleteStart = routes.indexOf("app.delete(\n    '/api/merchant/store/:storeId/products/:productId'");
+const productDeleteEnd = routes.indexOf('\n  );', productDeleteStart);
 const productDeleteRoute = routes.slice(productDeleteStart, productDeleteEnd + 5);
 assert.ok(categoryCreateStart >= 0 && routes.slice(categoryCreateStart, categoryUpdateStart).includes(sharedStoreLock), 'category creation uses shared store lock');
 assert.ok(routes.slice(categoryCreateStart, categoryUpdateStart).includes('tx.insert(categoryAttributes)'), 'category attributes are created inside the locked category transaction');
@@ -79,7 +79,7 @@ assert.ok(productCreateRoute.includes('WITH RECURSIVE category_ancestors AS'), '
 assert.ok(updateProductStart >= 0 && routes.slice(updateProductStart, productDeleteStart).includes(sharedStoreLock), 'product updates and reactivation use shared store lock');
 assert.ok(routes.slice(updateProductStart, productDeleteStart).includes('lockedProduct') && routes.slice(updateProductStart, productDeleteStart).includes(".for('update')"), 'product update rereads and locks the current product row after acquiring store lock');
 assert.ok(productDeleteRoute.includes(sharedStoreLock), 'product archival uses shared store lock');
-const variantPutStart = routes.indexOf("app.put(\\n    '/api/merchant/store/:storeId/products/:productId/variants'");
+const variantPutStart = routes.indexOf("app.put(\n    '/api/merchant/store/:storeId/products/:productId/variants'");
 const variantPutEnd = routes.indexOf("app.delete(", variantPutStart);
 const variantPutRoute = routes.slice(variantPutStart, variantPutEnd);
 assert.ok(variantPutStart >= 0 && variantPutRoute.includes(sharedStoreLock), 'variant replacement uses shared store lock');
