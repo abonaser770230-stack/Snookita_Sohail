@@ -29,9 +29,31 @@ const patchChecks = [
   ['category PATCH deactivation archives descendants in a transaction', /db\.transaction[\s\S]*?b\.isActive === false[\s\S]*?while \(changed\)/.test(patchRoute)],
   ['category PATCH deactivation archives linked products', /archivedProducts = await tx\.update\(products\)[\s\S]*?isActive: false[\s\S]*?inArray\(products\.categoryId, categoryIds\)/.test(patchRoute)],
   ['category PATCH mirrors archived categories and products', /archivedCategories\.map\(\(category\) => syncCategoryToSupabase[\s\S]*?archivedProducts\.map\(\(product\) => syncProductToSupabase/.test(patchRoute)],
-  ['product PATCH cannot reactivate a product under an inactive category', /if \(b\.isActive === true\)[\s\S]*?eq\(categories\.id, categoryIdToActivate\)[\s\S]*?eq\(categories\.isActive, true\)/.test(routes)],
+  ['category PATCH cannot reactivate a category under an inactive, cyclic, or orphaned ancestor chain', patchRoute.includes('WITH RECURSIVE category_ancestors AS') && patchRoute.includes('WHERE id = ${targetParentId} AND store_id = ${storeId}') && patchRoute.includes('hasMissingParent') && patchRoute.includes('hasRootParent') && patchRoute.includes('parentChain.some((category) => category.is_active === false)')],
+  ['product PATCH validates the full category ancestry before reactivation', /if \(b\.isActive === true\)[\s\S]*?isCategoryAncestorChainActive\(storeId, categoryIdToActivate\)/.test(routes)],
 ];
 for (const [label, ok] of patchChecks) { console.log(`${ok ? 'PASS' : 'FAIL'} category PATCH: ${label}`); if (!ok) failed = true; }
+
+const categoryChainHelper = routes.slice(
+  routes.indexOf('async function isCategoryAncestorChainActive'),
+  routes.indexOf('async function routesTableExists'),
+);
+const createCategoryStart = routes.indexOf("app.post('/api/merchant/store/:storeId/categories'");
+const updateCategoryStart = routes.indexOf("app.patch(\n    '/api/merchant/store/:storeId/categories/:categoryId'");
+const createProductStart = routes.indexOf("app.post('/api/merchant/store/:storeId/products'");
+const updateProductStart = routes.indexOf("app.patch(\n    '/api/merchant/store/:storeId/products/:productId'");
+const categoryChainChecks = [
+  ['shared category ancestry validator rejects inactive ancestors', categoryChainHelper.includes('BOOL_AND(COALESCE(is_active, TRUE))')],
+  ['shared category ancestry validator rejects orphaned chains', categoryChainHelper.includes('dangling.parent_id IS NOT NULL')],
+  ['shared category ancestry validator requires a valid root', categoryChainHelper.includes('BOOL_OR(parent_id IS NULL)')],
+  ['product creation validates the complete category ancestry', createProductStart >= 0 && routes.indexOf('isCategoryAncestorChainActive(storeId, resolvedCatId)', createProductStart) > createProductStart],
+  ['product category reassignment validates the complete category ancestry', updateProductStart >= 0 && routes.indexOf('isCategoryAncestorChainActive(storeId, candCatId)', updateProductStart) > updateProductStart],
+  ['public category attributes require a valid active ancestor chain', /api\/store\/:identifier\/category\/:categoryId\/attributes[\s\S]*?isCategoryAncestorChainActive\(store\.id, categoryId\)/.test(routes)],
+  ['new child categories require a valid active parent chain', createCategoryStart >= 0 && routes.indexOf('isCategoryAncestorChainActive(storeId, rawParentId)', createCategoryStart) > createCategoryStart],
+  ['category parent reassignment requires a valid active parent chain', updateCategoryStart >= 0 && routes.indexOf('isCategoryAncestorChainActive(storeId, pid)', updateCategoryStart) > updateCategoryStart],
+];
+for (const [label, ok] of categoryChainChecks) { console.log(`${ok ? 'PASS' : 'FAIL'} category ancestry: ${label}`); if (!ok) failed = true; }
+
 const botProductStart = bot.indexOf('const pricedProducts = rawProducts');
 const botProductEnd = bot.indexOf('const nonEmptyCategoryIds', botProductStart);
 const botProductPipeline = botProductStart >= 0 && botProductEnd > botProductStart

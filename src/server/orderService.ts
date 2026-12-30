@@ -2,7 +2,6 @@ import { and, desc, eq, lt, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import { ensureOrdersClientRequestIdColumnSafe } from './dbBootstrap.ts';
 import {
-  categories,
   coupons,
   customers,
   notifications,
@@ -188,17 +187,28 @@ export async function createOrderTransaction(input: CreateOrderInput) {
       if (!prod || !prod.isActive) {
         throw new Error('أحد المنتجات غير متوفر حالياً في المتجر');
       }
-      const [activeCategory] = await tx
-        .select({ id: categories.id })
-        .from(categories)
-        .where(and(
-          eq(categories.id, prod.categoryId),
-          eq(categories.storeId, store.id),
-          eq(categories.isActive, true),
-        ))
-        .limit(1);
-      if (!activeCategory) {
-        throw new Error(`القسم الخاص بالصنف "${prod.name}" غير متوفر حالياً`);
+      const categoryChainResult = await tx.execute(sql`
+        WITH RECURSIVE category_ancestors AS (
+          SELECT id, parent_id, store_id, is_active
+          FROM categories
+          WHERE id = ${prod.categoryId} AND store_id = ${store.id}
+          UNION
+          SELECT parent.id, parent.parent_id, parent.store_id, parent.is_active
+          FROM categories parent
+          INNER JOIN category_ancestors child
+            ON parent.id = child.parent_id
+           AND parent.store_id = child.store_id
+        )
+        SELECT id, parent_id, is_active FROM category_ancestors
+      `);
+      const categoryChain = categoryChainResult.rows as Array<{ id: number | string; parent_id: number | string | null; is_active: boolean | null }>;
+      const categoryChainIds = new Set(categoryChain.map((category) => Number(category.id)));
+      const hasMissingAncestor = categoryChain.some(
+        (category) => category.parent_id !== null && !categoryChainIds.has(Number(category.parent_id)),
+      );
+      const hasRootCategory = categoryChain.some((category) => category.parent_id === null);
+      if (categoryChain.length === 0 || hasMissingAncestor || !hasRootCategory || categoryChain.some((category) => category.is_active === false)) {
+        throw new Error(`القسم الخاص بالصنف "${prod.name}" أو أحد أقسامه الرئيسية غير متوفر حالياً`);
       }
       const reqVariantId =
         reqItem.variantId !== undefined && reqItem.variantId !== null && Number(reqItem.variantId) > 0

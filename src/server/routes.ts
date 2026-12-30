@@ -315,6 +315,40 @@ async function getRoutesTableCols(tableName: string, skipCache = false): Promise
   return cols;
 }
 
+async function isCategoryAncestorChainActive(storeId: number, categoryId: number): Promise<boolean> {
+  const result = await pool.query<{ is_valid: boolean }>(
+    `WITH RECURSIVE category_ancestors AS (
+       SELECT id, parent_id, store_id, is_active
+       FROM public.categories
+       WHERE id = $1 AND store_id = $2
+       UNION
+       SELECT parent.id, parent.parent_id, parent.store_id, parent.is_active
+       FROM public.categories parent
+       INNER JOIN category_ancestors child
+         ON parent.id = child.parent_id
+        AND parent.store_id = child.store_id
+     )
+     SELECT
+       COUNT(*) > 0
+       AND BOOL_AND(COALESCE(is_active, TRUE))
+       AND BOOL_OR(parent_id IS NULL)
+       AND NOT EXISTS (
+         SELECT 1
+         FROM category_ancestors dangling
+         WHERE dangling.parent_id IS NOT NULL
+           AND NOT EXISTS (
+             SELECT 1
+             FROM public.categories parent
+             WHERE parent.id = dangling.parent_id
+               AND parent.store_id = dangling.store_id
+           )
+       ) AS is_valid
+     FROM category_ancestors`,
+    [categoryId, storeId],
+  );
+  return result.rows[0]?.is_valid === true;
+}
+
 async function routesTableExists(tableName: string): Promise<boolean> {
   const res = await pool.query(`SELECT to_regclass($1) AS tbl`, [`public.${tableName}`]);
   return Boolean(res.rows?.[0]?.tbl);
@@ -2084,12 +2118,54 @@ export function registerRoutes(app: Express): void {
       categoryCols.has('store_id') &&
       categoryCols.has('is_active')
     ) {
-      whereParts.push(`EXISTS (
-        SELECT 1 FROM public.categories c
-        WHERE c.id = products.category_id
-          AND c.store_id = products.store_id
-          AND COALESCE(c.is_active, TRUE) = TRUE
-      )`);
+      if (categoryCols.has('parent_id')) {
+        // A product is visible only when its own category and every ancestor are active.
+        // UNION (not UNION ALL) also makes this safe against accidental parent cycles.
+        whereParts.push(`EXISTS (
+          WITH RECURSIVE category_ancestors AS (
+            SELECT c.id, c.parent_id, c.store_id, c.is_active
+            FROM public.categories c
+            WHERE c.id = products.category_id
+              AND c.store_id = products.store_id
+            UNION
+            SELECT parent.id, parent.parent_id, parent.store_id, parent.is_active
+            FROM public.categories parent
+            INNER JOIN category_ancestors child
+              ON parent.id = child.parent_id
+             AND parent.store_id = child.store_id
+          )
+          SELECT 1
+          FROM category_ancestors leaf
+          WHERE leaf.id = products.category_id
+            AND NOT EXISTS (
+              SELECT 1
+              FROM category_ancestors inactive
+              WHERE COALESCE(inactive.is_active, TRUE) = FALSE
+            )
+            AND EXISTS (
+              SELECT 1 FROM category_ancestors root WHERE root.parent_id IS NULL
+            )
+            AND NOT EXISTS (
+              SELECT 1
+              FROM category_ancestors dangling
+              WHERE dangling.parent_id IS NOT NULL
+                AND NOT EXISTS (
+                  SELECT 1
+                  FROM public.categories missing_parent
+                  WHERE missing_parent.id = dangling.parent_id
+                    AND missing_parent.store_id = dangling.store_id
+                )
+            )
+        )`);
+      } else {
+        // Compatibility with older schemas that do not yet expose category hierarchy.
+        whereParts.push(`EXISTS (
+          SELECT 1 FROM public.categories c
+          WHERE c.id = products.category_id
+            AND c.store_id = products.store_id
+            AND COALESCE(c.is_active, TRUE) = TRUE
+        )`);
+      }
     }
     const whereClause = whereParts.length > 0 ? `WHERE ${whereParts.join(' AND ')}` : '';
     const orderClause = cols.has('is_featured') ? 'ORDER BY is_featured DESC, id ASC' : 'ORDER BY id ASC';
@@ -3013,6 +3089,10 @@ export function registerRoutes(app: Express): void {
           res.json({ attributes: [] });
           return;
         }
+        if (!(await isCategoryAncestorChainActive(store.id, categoryId))) {
+          res.json({ attributes: [] });
+          return;
+        }
         // A category ID is global, but its attributes must only be exposed
         // through the store that owns that category. Never trust the URL store
         // identifier alone when resolving a category relation.
@@ -3062,11 +3142,40 @@ export function registerRoutes(app: Express): void {
           return;
         }
         const prodCheck = await pool.query(
-          `SELECT id FROM public.products WHERE id = $1 AND store_id = $2 AND is_active = true LIMIT 1`,
+          `SELECT id, category_id FROM public.products WHERE id = $1 AND store_id = $2 AND is_active = true LIMIT 1`,
           [productId, store.id],
         );
-        if (!prodCheck.rows?.[0]?.id) {
+        const productRow = prodCheck.rows?.[0] as { id?: number; category_id?: number } | undefined;
+        if (!productRow?.id) {
           res.status(404).json({ error: 'الصنف غير موجود' });
+          return;
+        }
+
+        // This endpoint must enforce the same category visibility rules as the storefront feed.
+        // Otherwise a stale page or direct request could still retrieve options for a retired item.
+        const categoryChainResult = await pool.query(
+          `WITH RECURSIVE category_ancestors AS (
+             SELECT id, parent_id, store_id, is_active
+             FROM public.categories
+             WHERE id = $1 AND store_id = $2
+             UNION
+             SELECT parent.id, parent.parent_id, parent.store_id, parent.is_active
+             FROM public.categories parent
+             INNER JOIN category_ancestors child
+               ON parent.id = child.parent_id
+              AND parent.store_id = child.store_id
+           )
+           SELECT id, parent_id, is_active FROM category_ancestors`,
+          [productRow.category_id, store.id],
+        );
+        const categoryChain = categoryChainResult.rows as Array<{ id: number | string; parent_id: number | string | null; is_active: boolean | null }>;
+        const categoryChainIds = new Set(categoryChain.map((category) => Number(category.id)));
+        const hasMissingAncestor = categoryChain.some(
+          (category) => category.parent_id !== null && !categoryChainIds.has(Number(category.parent_id)),
+        );
+        const hasRootCategory = categoryChain.some((category) => category.parent_id === null);
+        if (categoryChain.length === 0 || hasMissingAncestor || !hasRootCategory || categoryChain.some((category) => category.is_active === false)) {
+          res.status(404).json({ error: 'الصنف غير متوفر حالياً' });
           return;
         }
         const vars = await db
@@ -4143,8 +4252,12 @@ export function registerRoutes(app: Express): void {
           .from(categories)
           .where(and(eq(categories.id, rawParentId), eq(categories.storeId, storeId)))
           .limit(1);
-        if (!parentRow || Number(parentRow.level || 1) !== 1) {
-          res.status(400).json({ error: 'القسم الرئيسي غير موجود في متجرك' });
+        if (
+          !parentRow ||
+          Number(parentRow.level || 1) !== 1 ||
+          !(await isCategoryAncestorChainActive(storeId, rawParentId))
+        ) {
+          res.status(400).json({ error: 'القسم الرئيسي غير موجود أو غير نشط أو غير صالح في متجرك' });
           return;
         }
         resolvedParentId = parentRow.id;
@@ -4255,9 +4368,13 @@ export function registerRoutes(app: Express): void {
             const [parentRow] = await db
               .select()
               .from(categories)
-              .where(and(eq(categories.id, pid), eq(categories.storeId, storeId), eq(categories.isActive, true)))
+              .where(and(eq(categories.id, pid), eq(categories.storeId, storeId)))
               .limit(1);
-            if (!parentRow || Number(parentRow.level || 1) !== 1) {
+            if (
+              !parentRow ||
+              Number(parentRow.level || 1) !== 1 ||
+              !(await isCategoryAncestorChainActive(storeId, pid))
+            ) {
               res.status(400).json({ error: 'القسم الرئيسي غير موجود في متجرك' });
               return;
             }
@@ -4270,6 +4387,34 @@ export function registerRoutes(app: Express): void {
           let categoryIds = [categoryId];
           let archivedProducts: Array<typeof products.$inferSelect> = [];
           let archivedCategories: Array<typeof categories.$inferSelect> = [];
+          if (b.isActive === true) {
+            const targetParentId = nextParentId !== undefined ? nextParentId : existing.parentId;
+            if (targetParentId !== null) {
+              const parentChainResult = await tx.execute(sql`
+                WITH RECURSIVE category_ancestors AS (
+                  SELECT id, parent_id, store_id, is_active
+                  FROM categories
+                  WHERE id = ${targetParentId} AND store_id = ${storeId}
+                  UNION
+                  SELECT parent.id, parent.parent_id, parent.store_id, parent.is_active
+                  FROM categories parent
+                  INNER JOIN category_ancestors child
+                    ON parent.id = child.parent_id
+                   AND parent.store_id = child.store_id
+                )
+                SELECT id, parent_id, is_active FROM category_ancestors
+              `);
+              const parentChain = parentChainResult.rows as Array<{ id: number | string; parent_id: number | string | null; is_active: boolean | null }>;
+              const parentChainIds = new Set(parentChain.map((category) => Number(category.id)));
+              const hasMissingParent = parentChain.some(
+                (category) => category.parent_id !== null && !parentChainIds.has(Number(category.parent_id)),
+              );
+              const hasRootParent = parentChain.some((category) => category.parent_id === null);
+              if (parentChain.length === 0 || hasMissingParent || !hasRootParent || parentChain.some((category) => category.is_active === false)) {
+                throw new Error('لا يمكن تفعيل القسم قبل تفعيل جميع أقسامه الرئيسية');
+              }
+            }
+          }
           if (b.isActive === false) {
             const rows = await tx.select({ id: categories.id, parentId: categories.parentId })
               .from(categories)
@@ -4978,13 +5123,8 @@ export function registerRoutes(app: Express): void {
         res.status(400).json({ error: 'اختر قسماً موجوداً داخل متجرك لإضافة الصنف' });
         return;
       }
-      const [validCat] = await db
-        .select({ id: categories.id })
-        .from(categories)
-        .where(and(eq(categories.id, resolvedCatId), eq(categories.storeId, storeId), eq(categories.isActive, true)))
-        .limit(1);
-      if (!validCat) {
-        res.status(400).json({ error: 'القسم المختار غير موجود في متجرك' });
+      if (!(await isCategoryAncestorChainActive(storeId, resolvedCatId))) {
+        res.status(400).json({ error: 'القسم المختار أو أحد أقسامه الرئيسية غير نشط أو غير صالح في متجرك' });
         return;
       }
 
@@ -5045,7 +5185,7 @@ export function registerRoutes(app: Express): void {
         .insert(products)
         .values({
           storeId,
-          categoryId: validCat.id,
+          categoryId: resolvedCatId,
           unitId: resolvedUnit.id,
           unitName: resolvedUnit.name,
           name: cleanName,
@@ -5216,31 +5356,17 @@ export function registerRoutes(app: Express): void {
         let nextCategoryId: number | undefined = undefined;
         if (b.categoryId !== undefined && Number(b.categoryId) > 0) {
           const candCatId = Number(b.categoryId);
-          const [validCat] = await db
-            .select({ id: categories.id })
-            .from(categories)
-            .where(and(eq(categories.id, candCatId), eq(categories.storeId, storeId), eq(categories.isActive, true)))
-            .limit(1);
-          if (!validCat) {
-            res.status(400).json({ error: 'القسم غير موجود في متجرك' });
+          if (!(await isCategoryAncestorChainActive(storeId, candCatId))) {
+            res.status(400).json({ error: 'القسم أو أحد أقسامه الرئيسية غير نشط أو غير صالح في متجرك' });
             return;
           }
-          nextCategoryId = validCat.id;
+          nextCategoryId = candCatId;
         }
 
         if (b.isActive === true) {
           const categoryIdToActivate = nextCategoryId ?? existing.categoryId;
-          const [activeCategory] = await db
-            .select({ id: categories.id })
-            .from(categories)
-            .where(and(
-              eq(categories.id, categoryIdToActivate),
-              eq(categories.storeId, storeId),
-              eq(categories.isActive, true),
-            ))
-            .limit(1);
-          if (!activeCategory) {
-            res.status(400).json({ error: 'لا يمكن إظهار الصنف قبل تفعيل قسمه' });
+          if (!(await isCategoryAncestorChainActive(storeId, categoryIdToActivate))) {
+            res.status(400).json({ error: 'لا يمكن إظهار الصنف قبل تفعيل قسمه وجميع أقسامه الرئيسية' });
             return;
           }
         }

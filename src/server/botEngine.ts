@@ -49,6 +49,7 @@ interface SafeBotProduct {
 interface SafeBotCategory {
   id: number;
   storeId: number;
+  parentId: number | null;
   name: string;
   emoji: string;
   imageUrl: string;
@@ -185,7 +186,7 @@ async function loadProductsSafeForBot(storeId: number): Promise<SafeBotProduct[]
 async function loadCategoriesSafeForBot(storeId: number): Promise<SafeBotCategory[]> {
   const cols = await getTableColumnsSet('categories');
   if (!cols.has('id') || !cols.has('name')) return [];
-  const pickCols = ['id', 'store_id', 'name', 'emoji', 'image_url', 'sort_order', 'is_active'].filter((c) =>
+  const pickCols = ['id', 'store_id', 'parent_id', 'name', 'emoji', 'image_url', 'sort_order', 'is_active'].filter((c) =>
     cols.has(c),
   );
   const whereParts = [cols.has('store_id') ? 'store_id = $1' : '1=1'];
@@ -199,6 +200,9 @@ async function loadCategoriesSafeForBot(storeId: number): Promise<SafeBotCategor
   return res.rows.map((r: Record<string, unknown>) => ({
     id: Number(r.id),
     storeId: cols.has('store_id') ? Number(r.store_id) : storeId,
+    parentId: cols.has('parent_id') && r.parent_id !== null && r.parent_id !== undefined
+      ? Number(r.parent_id)
+      : null,
     name: String(r.name || ''),
     emoji: cols.has('emoji') && r.emoji ? String(r.emoji) : '🛒',
     imageUrl: cols.has('image_url') && r.image_url ? String(r.image_url) : '',
@@ -525,7 +529,22 @@ async function processIncomingMessageInternal(
   // Filtering only the category menu is insufficient: free-text matching and stale
   // cart callbacks also consume pricedProducts.
   const rawCats = await loadCategoriesSafeForBot(store.id);
-  const activeCategoryIds = new Set(rawCats.map((category) => category.id));
+  const categoriesById = new Map<number, SafeBotCategory>();
+  for (const category of rawCats) categoriesById.set(category.id, category);
+  const hasActiveAncestorChain = (category: SafeBotCategory): boolean => {
+    const visited = new Set<number>();
+    let current: SafeBotCategory | undefined = category;
+    while (current) {
+      if (visited.has(current.id)) return false;
+      visited.add(current.id);
+      if (current.parentId === null) return true;
+      current = categoriesById.get(current.parentId);
+    }
+    // A missing parent means an ancestor is inactive, missing, or belongs to another store.
+    return false;
+  };
+  const visibleCategories = rawCats.filter(hasActiveAncestorChain);
+  const activeCategoryIds = new Set(visibleCategories.map((category) => category.id));
   const pricedProducts = rawProducts
     .filter((product) => activeCategoryIds.has(product.categoryId))
     .filter((p) => {
@@ -543,7 +562,7 @@ async function processIncomingMessageInternal(
     });
 
   const nonEmptyCategoryIds = new Set(pricedProducts.map((p) => p.categoryId));
-  const storeCats = rawCats.filter((c) => nonEmptyCategoryIds.has(c.id));
+  const storeCats = visibleCategories.filter((c) => nonEmptyCategoryIds.has(c.id));
 
   // Cart rows are snapshots, so refresh them against the live catalog on every
   // incoming message. This prevents an old price or retired item from reaching
