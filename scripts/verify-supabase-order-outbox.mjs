@@ -27,6 +27,9 @@ assert.match(worker, /NOT EXISTS[\s\S]*earlier\.store_id = job\.store_id[\s\S]*e
   'only the oldest pending/processing job for each tenant order may run');
 assert.match(worker, /MAX_ATTEMPTS = 12/);
 assert.match(worker, /INTERVAL '5 minutes'/, 'stuck processing leases must be recoverable');
+assert.match(worker, /setInterval\(\(\) => \{[\s\S]*SET locked_at = NOW\(\)/, 'active jobs must renew their leases while remote sync is running');
+assert.match(worker, /Promise\.all\(jobs\.map\(/, 'claimed jobs must start concurrently so queued jobs do not expire before processing');
+assert.match(worker, /clearInterval\(heartbeat\)/, 'lease heartbeat must stop after each job finishes');
 assert.match(worker, /available_at = \$\{retryAt\}/, 'failed jobs must be rescheduled with backoff');
 assert.match(worker, /payload\.order\.storeId[\s\S]*job\.store_id/, 'worker must validate tenant ownership');
 assert.ok(supabase.includes("keepIds.join(',')"), 'successful item upserts must be followed by stale item cleanup');

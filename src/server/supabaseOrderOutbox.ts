@@ -92,7 +92,21 @@ async function claimBatch(): Promise<ClaimedJob[]> {
 }
 
 async function processJob(job: ClaimedJob): Promise<void> {
-  if (!job.payload) throw new Error('Outbox payload is missing');
+  // Renew the lease while remote I/O is in flight so a slow Supabase request
+  // cannot be reclaimed by another application instance.
+  const heartbeat = setInterval(() => {
+    void db.execute(sql`
+      UPDATE public.supabase_order_outbox
+      SET locked_at = NOW(), updated_at = NOW()
+      WHERE id = ${job.id}
+        AND status = 'processing'
+        AND locked_by = ${WORKER_ID}
+    `).catch((error) => {
+      console.error('Supabase order outbox lease heartbeat failed:', { jobId: job.id, error });
+    });
+  }, 60_000);
+  try {
+    if (!job.payload) throw new Error('Outbox payload is missing');
   if (job.payload.eventType === 'payment_status') {
     if (
       Number(job.payload.orderId) !== Number(job.order_id) ||
@@ -122,6 +136,9 @@ async function processJob(job: ClaimedJob): Promise<void> {
 
   const result = await syncOrderToSupabase(job.payload.order, job.payload.items);
   if (!result.ok) throw new Error(result.error || 'Supabase order sync failed');
+  } finally {
+    clearInterval(heartbeat);
+  }
 }
 
 async function finishJob(job: ClaimedJob): Promise<void> {
@@ -168,14 +185,16 @@ export async function processSupabaseOrderOutboxBatch(): Promise<void> {
   running = true;
   try {
     const jobs = await claimBatch();
-    for (const job of jobs) {
+    // Claims are bounded to ten jobs; process them concurrently so later
+    // claimed jobs do not lose their five-minute lease while waiting in a queue.
+    await Promise.all(jobs.map(async (job) => {
       try {
         await processJob(job);
         await finishJob(job);
       } catch (error) {
         await failJob(job, error);
       }
-    }
+    }));
   } catch (error) {
     console.error('Supabase order outbox batch failed:', error);
   } finally {
