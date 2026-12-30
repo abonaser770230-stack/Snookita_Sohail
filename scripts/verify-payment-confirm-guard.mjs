@@ -6,6 +6,9 @@ const route = source.slice(start, end);
 const checks = [
   ['reject invalid store/order identifiers', /Number\.isSafeInteger\(storeId\).*storeId <= 0.*Number\.isSafeInteger\(orderId\).*orderId <= 0/s.test(route)],
   ['scope payment update to order and store', /WHERE id = \$1 AND store_id = \$2/.test(route)],
+  ['run payment confirmation inside a database transaction', /await client\.query\('BEGIN'\)/.test(route) && /await client\.query\('COMMIT'\)/.test(route)],
+  ['share the order-mutation advisory lock', /pg_advisory_xact_lock\(741852966, \$1\)/.test(route)],
+  ['roll back failed payment transactions and release the client', /await client\.query\('ROLLBACK'\)/.test(route) && /client\.release\(\)/.test(route)],
   ['allow confirmation only for wallet orders', /payment_method = 'wallet'/.test(route)],
   ['do not confirm rejected orders', /status <> 'rejected'/.test(route)],
   ['make repeated confirmation idempotent', /payment_status IS DISTINCT FROM 'paid'/.test(route)],
