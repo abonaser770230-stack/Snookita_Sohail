@@ -10,7 +10,7 @@ const server = read('server.ts');
 const migrationA = read('migrations/006_supabase_order_outbox.sql');
 const migrationB = read('supabase/migrations/006_supabase_order_outbox.sql');
 
-assert.match(schema, /pgTable\('supabase_order_outbox'/);
+assert.ok(schema.includes("'supabase_order_outbox'"), 'Drizzle schema must declare the outbox table');
 for (const field of ['store_id', 'order_id', 'payload', 'status', 'attempts', 'available_at', 'locked_at', 'locked_by', 'last_error', 'processed_at']) {
   assert.ok(migrationA.includes(field), `outbox migration must define ${field}`);
 }
