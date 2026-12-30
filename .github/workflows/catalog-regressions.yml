@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [audit/fix-sector-template-transaction-2026-12-29]
+    branches: [audit/fix-sector-template-transaction-2026-12-29, audit/serialize-catalog-and-order-mutations-2026-12-30]
 
 permissions:
   contents: read
