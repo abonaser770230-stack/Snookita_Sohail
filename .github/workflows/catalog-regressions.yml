@@ -2,9 +2,9 @@ name: Catalog regression checks
 
 on:
   pull_request:
-    branches: [main, audit/serialize-catalog-and-order-mutations-2026-12-30, audit/isolate-supabase-db-url-2026-12-30]
+    branches: [main, audit/serialize-catalog-and-order-mutations-2026-12-30, audit/isolate-supabase-db-url-2026-12-30, audit/durable-supabase-order-outbox-v1-2026-12-31]
   push:
-    branches: [audit/fix-sector-template-transaction-2026-12-29, audit/serialize-catalog-and-order-mutations-2026-12-30, audit/isolate-supabase-db-url-2026-12-30]
+    branches: [audit/fix-sector-template-transaction-2026-12-29, audit/serialize-catalog-and-order-mutations-2026-12-30, audit/isolate-supabase-db-url-2026-12-30, audit/durable-supabase-order-outbox-v1-2026-12-31]
 
 permissions:
   contents: read
@@ -50,6 +50,8 @@ jobs:
         run: npm run test:supabase-schema-diagnostics
       - name: Supabase database URL isolation checks
         run: npm run test:supabase-db-url-isolation
+      - name: Supabase durable order outbox checks
+        run: npm run test:supabase-order-outbox
       - name: Store review submission safety checks
         run: npm run test:review-safety
       - name: Product rating transaction checks

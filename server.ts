@@ -7,6 +7,7 @@ import { registerRoutes } from './src/server/routes.ts';
 import { escalateUnacceptedOrders } from './src/server/notifications.ts';
 import { startDailyBackupScheduler } from './src/server/backupService.ts';
 import { ensureSupabaseSchemaOnStartup, getSupabaseConfigStatus } from './src/server/supabaseClient.ts';
+import { startSupabaseOrderOutboxWorker } from './src/server/supabaseOrderOutbox.ts';
 import {
   ensureAllSafeSchemaColumns,
   ensureCoreTablesExist,
@@ -426,6 +427,9 @@ async function startServer() {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }
+
+  // Durable PostgreSQL -> Supabase order mirror worker (opt-in; migration must be applied first).
+  startSupabaseOrderOutboxWorker();
 
   // Background 5-minute unaccepted order SMS/Call escalation job
   let escalationRunning = false;
